@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using WhileYouWereOut.Rules;
 
@@ -20,7 +21,51 @@ public sealed partial class Lockup
         public readonly DateTime Began = DateTime.UtcNow;
         public readonly JailRide Car = new(parked?.at ?? caught, parked?.yaw, comes);
         public readonly bool Comes = comes;
-        public float Now => (float)(DateTime.UtcNow - Began).TotalSeconds;
+
+        sealed record Heard(float So, float Rate, float Side, float Leans, float Speed, DateTime At);
+
+        // Swapped whole, since anybody might be asking. With nobody minding the road it goes at its own speed.
+        volatile Heard _heard = new(0, 1, 0, 0, 0, DateTime.UtcNow);
+        RideAround? _going;
+        const float Minded = 1; // seconds since anybody last did
+
+        /// <summary>How far along it is, in seconds on an empty road. That never goes back.</summary>
+        public float Now
+        {
+            get
+            {
+                var h = _heard;
+                float since = MathF.Max(0, (float)(DateTime.UtcNow - h.At).TotalSeconds);
+                return h.So + h.Rate * Math.Min(since, Minded) + Math.Max(0, since - Minded);
+            }
+        }
+
+        public float Rate => _heard.Rate;
+        public float Side => _heard.Side;
+        public float Leans => _heard.Leans;
+
+        /// <summary>Where it is, around whatever was in the way.</summary>
+        public (Vector2 at, float yaw, float speed) Where
+        {
+            get
+            {
+                var h = _heard;
+                float so = Now;
+                var (at, yaw, speed) = RideAround.Beside(Car.At(so), h.Side, h.Leans);
+                return (at, yaw, speed * h.Rate);
+            }
+        }
+
+        /// <summary>Moves it on past whatever's in the road. Called with the rides held.</summary>
+        public void Drive(IReadOnlyList<InTheRoad> things, IReadOnlyList<Vector2> people)
+        {
+            var now = DateTime.UtcNow;
+            _going ??= new RideAround(Car);
+            _going.Run(Math.Clamp((float)(now - _heard.At).TotalSeconds, 0, Minded), things, people);
+            _heard = new(Math.Max(_going.So, Now), _going.Rate, _going.Side, _going.Leans, _going.Speed, now);
+            _going.CatchUp(_heard.So);
+        }
+
         public bool HasThem => Now < Car.Takes;
         public bool IsHere => Now >= Car.Arrives;
     }
@@ -31,6 +76,25 @@ public sealed partial class Lockup
     readonly List<(Ride ride, long who)> _rides = [];
     readonly bool _ridesOn;
     int _rideCount;
+
+    // Whoever a car's been sent for. The police ask whether to stay with them, with locks of their own held, so this one needs none.
+    readonly ConcurrentDictionary<long, Ride> _sent = new();
+
+    /// <summary>Whether somebody's in cuffs with no car there for them yet.</summary>
+    bool IsKept(long account)
+    {
+        if (!_sent.TryGetValue(account, out var ride)) return false;
+        if (!ride.IsHere) return true;
+        _sent.TryRemove(new(account, ride));
+        return false;
+    }
+
+    /// <summary>All of them, past whatever's in the road.</summary>
+    void DriveRides(IReadOnlyList<InTheRoad> things, IReadOnlyList<Vector2> people)
+    {
+        lock (_rides)
+            foreach (var ride in _rides.Select(r => r.ride).Distinct()) ride.Drive(things, people);
+    }
 
     /// <summary>In the back of a police car, if they're arrested anywhere but the jail. Whoever's caught with them goes in the same one. It's the one that came for them, if that's parked outside. Null puts them straight in the cell.</summary>
     Ride? TakeAway(long account)
@@ -49,6 +113,7 @@ public sealed partial class Lockup
             var ride = _rides.Find(r => (lot >= 0 && r.ride.Lot == lot || Vector2.Distance(r.ride.Caught, from) < SameCar) && r.ride.Now < r.ride.Car.Arrives + JailRide.Loads).ride
                 ?? New();
             _rides.Add((ride, account));
+            if (!ride.IsHere) _sent[account] = ride;
             return plays ? ride : null; // for somebody who's quit, it's only to be looked at: they're in the cell already
         }
     }
@@ -72,7 +137,7 @@ public sealed partial class Lockup
         {
             var ride = _rides.FindLast(r => r.who == account && r.ride.HasThem && r.ride.IsHere).ride;
             if (ride == null) return null;
-            var (at, yaw, _) = ride.Car.At(ride.Now);
+            var (at, yaw, _) = ride.Where;
             return (ride.Id, at, yaw);
         }
     }
@@ -85,7 +150,7 @@ public sealed partial class Lockup
         if (!p.IsRiding) return null;
         p.Heard = now;
         float so = p.Ride!.Now;
-        var (at, yaw, speed) = p.Ride.Car.At(so);
+        var (at, yaw, speed) = p.Ride.Where;
         if (!p.Ride.IsHere)
         {
             var sent = new Walkers.InCar(p.Ride.Id, yaw, MathF.Round(speed, 1), MathF.Round(p.Ride.Car.Takes - so, 1), MathF.Round(p.Ride.Car.Takes, 1))
@@ -105,11 +170,11 @@ public sealed partial class Lockup
     {
         lock (_rides)
         {
-            _rides.RemoveAll(r => r.ride.Now > r.ride.Car.Over || r.ride.Now > r.ride.Car.Takes + JailRide.Waits && !_walkers.IsAnybodyNear(r.ride.Car.At(r.ride.Now).at, SeenLeaving));
+            _rides.RemoveAll(r => r.ride.Now > r.ride.Car.Over || r.ride.Now > r.ride.Car.Takes + JailRide.Waits && !_walkers.IsAnybodyNear(r.ride.Where.at, SeenLeaving));
             return [.. _rides.DistinctBy(r => r.ride.Id).Select(r =>
             {
-                var (at, yaw, speed) = r.ride.Car.At(r.ride.Now);
-                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem) { From = r.ride.From, So = r.ride.Now, ParkedAt = r.ride.Parked == null ? -1 : r.ride.Lot, Facing = r.ride.Parked?.yaw ?? 0, IsSecond = r.ride.Parked?.isSecond == true, IsParked = r.ride.Parked != null, Comes = r.ride.Comes, Was = r.ride.Was };
+                var (at, yaw, speed) = r.ride.Where;
+                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem) { From = r.ride.From, So = r.ride.Now, ParkedAt = r.ride.Parked == null ? -1 : r.ride.Lot, Facing = r.ride.Parked?.yaw ?? 0, IsSecond = r.ride.Parked?.isSecond == true, IsParked = r.ride.Parked != null, Comes = r.ride.Comes, Was = r.ride.Was, Rate = r.ride.Rate, Side = r.ride.Side, Leans = r.ride.Leans };
             })];
         }
     }

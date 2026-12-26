@@ -20,7 +20,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>Seconds it stands outside the jail once they're out, and how long it's around for after that.</summary>
         public const float Waits = 3, LeavesFor = 90;
 
-        const float Lane = 1.9f, Corner = 5, StopsShort = 10; // meters. The first is right of the middle of the road, and the last leaves room for their own van
+        const float Lane = 1, Corner = 5, StopsShort = 10; // meters. The first is right of the middle of the road, clear of the cars at the curb, and the last leaves room for their own van
+        internal const float VansLane = 1.9f;
         const float Pulls = 8, Brakes = 10, Grips = 14; // m/s a second. The last is sideways, in a bend
         const float NextDoor = 40; // meters from the jail's walls
 
@@ -70,7 +71,9 @@ namespace WhileYouWereOut.Rules
                 // Which way's shorter can change over those few meters.
                 if (facing == null && Math.Abs(start - caught) < KeepsOff * 2 && way.FindIndex(w => w.from != w.to) is >= 0 and var goes && way[goes].from == caught && (way[goes].to > caught) == (caught > start)) way[goes] = (start, way[goes].to);
                 else way = ShortWay.Between(start, Jail.VanAlong);
-            var points = facing is { } yaw ? PullOut(start, side, yaw, way, out _back) : Points(way);
+            var points = facing is { } yaw ? PullOut(start, side, yaw, way, out _back) : Points(way, lane: Lane);
+            // Where the way there doubles back around a corner, it needs more room than that to turn.
+            if (facing == null && Touches(points, null, _comes?.FacingAtEnd ?? new Drive(points, Speed).At(0).yaw, new List<(Vector2, float, float, float)>()) > 0) points = Points(way);
             if (_comes != null && facing == null && _comes.End is var stops && Vector2.Distance(stops, points[0]) > 0.01f)
             {
                 // By a junction, that spot can count as being on either road.
@@ -93,7 +96,7 @@ namespace WhileYouWereOut.Rules
                 else ahead.Add((next.along, next.along));
                 (at, on) = next;
             }
-            _away = new Drive(ahead.Count > 0 ? Points(ahead, points[points.Count - 1]) : new List<Vector2> { points[points.Count - 1] }, LeavesAt);
+            _away = new Drive(ahead.Count > 0 ? Points(ahead, points[points.Count - 1], lane: Lane) : new List<Vector2> { points[points.Count - 1] }, LeavesAt);
         }
 
         /// <summary>Where it is this long after setting off, which way it's facing, and how fast it's going.</summary>
@@ -115,7 +118,7 @@ namespace WhileYouWereOut.Rules
             bool turns = other > far;
             if (turns) (behind, far, on) = (ahead, other, -on);
             if (far < KeepsOff * 3) return (null, start, side, null);
-            var points = Points(behind);
+            var points = Points(behind, lane: Lane);
             float lane = -on * Lane;
             if (Math.Abs(side - lane) < 2.2f)
             {
@@ -166,25 +169,76 @@ namespace WhileYouWereOut.Rules
         /// <summary>Away from the curb: back a bit if there's a van in front of it, and then around that, or around to face the other way.</summary>
         static List<Vector2> PullOut(float start, float side, float yaw, List<(float from, float to)> way, out Drive back)
         {
-            back = null;
             int faces = MathF.Cos((yaw - Road.Turned(start, 90)) * MathF.PI / 180) >= 0 ? 1 : -1;
             // It pulls up behind the van with the curb on its right. One that came the other way cut across in front of it, and has a clear road.
             bool behind = side * faces < 0;
-            if (behind)
+            var room = BacksUp;
+            // What's there whoever else is around: the neighbors' cars, and at the curb, whatever it stopped behind.
+            var things = new List<(Vector2 at, float yaw, float wide, float half)>();
+            foreach (var car in ParkedCars.Near(start))
             {
-                var backs = new List<Vector2>();
-                for (int i = 0; i <= BacksUp; i++) backs.Add(Road.At(start - faces * i, side));
-                back = new Drive(backs, Backing, yaw, reverse: true);
-                start -= faces * BacksUp;
+                things.Add((Road.At(car.Along, car.Left), Road.Turned(car.Along, car.Yaw), car.HalfWide, car.HalfLong));
+                if (Math.Abs(car.Left - side) < car.HalfWide + RideAround.HalfWide && (start - car.Along) * faces is > 0 and var off) room = Math.Min(room, off - car.HalfLong - RideAround.HalfLong - 0.4f);
+            }
+            if (behind && Math.Abs(side) > 2) things.Add((Road.At(start + faces * Police.StopsShort, side), yaw, Parking.HalfWide, 2.3f));
+            // The gentlest way that doesn't touch any of that, or the one that touches it least.
+            List<Vector2> best = null;
+            back = null;
+            int least = int.MaxValue;
+            foreach (float tight in new[] { 0, 0.35f, 0.6f, 0.8f })
+                foreach (float backs in behind ? new[] { room, room * 0.5f, 0 } : new[] { 0f })
+                {
+                    var points = PullOut(start, side, yaw, new List<(float from, float to)>(way), faces, behind, backs, tight, out var backing);
+                    int touches = Touches(points, backing, yaw, things);
+                    if (touches >= least) continue;
+                    (best, back, least) = (points, backing, touches);
+                    if (touches == 0) return best;
+                }
+            return best;
+        }
+
+        /// <summary>How many looks in the first few seconds it'd be up against something, or turning quicker than a car can.</summary>
+        static int Touches(List<Vector2> points, Drive back, float yaw, List<(Vector2 at, float yaw, float wide, float half)> things)
+        {
+            const float step = 0.05f;
+            int touches = 0;
+            var go = new Drive(points, Speed, back?.FacingAtEnd ?? yaw);
+            for (float s = 0; s < (back?.Takes ?? 0); s += step) Look(back.At(s));
+            float was = go.At(0).yaw;
+            for (float s = step; s < Math.Min(8, go.Takes); s += step)
+            {
+                var now = go.At(s);
+                Look(now);
+                if (Math.Abs(((now.yaw - was) % 360 + 540) % 360 - 180) > 14) touches += 3;
+                was = now.yaw;
+            }
+            return touches;
+
+            void Look((Vector2 at, float yaw, float speed) now)
+            {
+                foreach (var thing in things)
+                    if (RideAround.Hits(now.at, now.yaw, thing.at, thing.yaw, thing.wide, thing.half, 0)) touches++;
+            }
+        }
+
+        static List<Vector2> PullOut(float start, float side, float yaw, List<(float from, float to)> way, int faces, bool behind, float backs, float tight, out Drive back)
+        {
+            back = null;
+            if (behind && backs > 0.3f)
+            {
+                var spots = new List<Vector2>();
+                for (int i = 0; i <= BacksUp; i++) spots.Add(Road.At(start - faces * i * backs / BacksUp, side));
+                back = new Drive(spots, Backing, yaw, reverse: true);
+                start -= faces * backs;
             }
             int first = way.FindIndex(w => w.from != w.to);
             if (first < 0) return new List<Vector2> { Road.At(start, side) };
             int on = way[first].to < way[first].from ? -1 : 1;
-            float over = behind ? 7 : 10;
+            float over = (behind ? 7 : 10) * (1 - tight * 0.6f);
             if (on == faces)
             {
                 way[first] = (start, way[first].to);
-                return Points(way, lateral: gone => gone < PastVan ? Eased(side, -on * Passes, gone / over) : Eased(-on * Passes, -on * Lane, (gone - PastVan) / (BackInLane - PastVan)));
+                return Points(way, lateral: gone => gone < PastVan ? Eased(side, -on * Passes, gone / over) : Eased(-on * Passes, -on * Lane, (gone - PastVan) / (BackInLane - PastVan)), lane: Lane);
             }
             var points = new List<Vector2>();
             float curb = -faces * Math.Max(2.6f, Math.Abs(side) - 0.4f);
@@ -197,7 +251,10 @@ namespace WhileYouWereOut.Rules
             way[first] = (start, way[first].to);
             // Having come the other way, it goes back past their van, which is parked on this side.
             float past = Turns + PastVan;
-            var rest = Points(way, lateral: behind ? null : gone => Eased(-on * Passes, -on * Lane, (gone - past) / (BackInLane - PastVan)));
+            float wide = Math.Clamp(2 * VansLane - Math.Abs(side), VansLane, 2.8f); // or it'd be turning on the spot
+            wide += (Lane - wide) * tight;
+            float eases = 14 * (1 - tight * 0.7f);
+            var rest = Points(way, lateral: behind ? gone => Eased(-on * wide, -on * Lane, gone / eases) : gone => Eased(-on * Passes, -on * Lane, (gone - past) / (BackInLane - PastVan)), lane: Lane);
             var ahead = Vector2.Normalize(Road.At(start + faces * 0.5f, 0) - Road.At(start - faces * 0.5f, 0));
             if (rest.Count > 0) Bend(points, ahead, rest[0], -ahead, 0.667f); // half a circle, near enough
             foreach (var p in rest) Add(points, p);
@@ -212,7 +269,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>A line down the right side of the road, with its corners cut the way a car would. Lateral is how far to the left of the middle the first stretch goes, by how far along it is.</summary>
-        internal static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, Func<float, float> lateral = null, float lane = Lane, float corner = Corner)
+        internal static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, Func<float, float> lateral = null, float lane = VansLane, float corner = Corner)
         {
             var legs = new List<List<Vector2>>();
             foreach (var (from, to) in way)

@@ -26,6 +26,8 @@ namespace WhileYouWereOut.Rules
         int _toldBites, _toldCrowd = 1;
         BreakIn.DogMind _toldMind;
         bool _toldLooseSleeps;
+        static readonly (float, float, float) UsualSpots = (0, BreakIn.SecondCar, BreakIn.SecondCar + BreakIn.WagonBehind);
+        (float, float, float) _toldSpots = UsualSpots;
         bool _toldCopsGone, _toldBeat, _toldAnswer;
         int _toldSaid;
 
@@ -241,6 +243,13 @@ namespace WhileYouWereOut.Rules
             {
                 _toldAnswer = true;
                 reply.Append(FormattableString.Invariant($"answer {answer.Id} {answer.Leaves:0.##} {(answer.OtherWay ? 1 : 0)}\n"));
+            }
+            // Where they stop, once it's anywhere but the usual.
+            var spots = (Job.SpotOf(0), Job.SpotOf(1), Job.SpotOf(2));
+            if (spots != _toldSpots)
+            {
+                _toldSpots = spots;
+                reply.Append(FormattableString.Invariant($"spots {spots.Item1:0.##} {spots.Item2:0.##} {spots.Item3:0.##}\n"));
             }
             // And one who was only going by, till they've gone back to their round.
             if (Job.ChasedBy is { } after && (Job.BeatOut || _toldBeat))

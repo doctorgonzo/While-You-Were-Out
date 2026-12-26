@@ -119,6 +119,41 @@ public sealed class JailRideTests
         return true;
     }
 
+    /// <summary>Through a real server, with somebody's van left right in its way, and everybody told the same thing about it.</summary>
+    [Test]
+    public void ItGoesAroundAPlayersVan()
+    {
+        using var server = new TestServer(null, "--jailRide", "true", "--testTraffic", "true");
+        var (boss, friend) = (server.Join("Runs it"), server.Join("Friend"));
+        EverybodyRunsIt(server);
+        var ride = new JailRide(Near, null, true);
+        // Halfway along the longest straight bit of the way there.
+        float when = Enumerable.Range(0, 400).Select(i => ride.Arrives + JailRide.Loads + 3 + i * 0.1f).Where(s => s < ride.Takes - 3)
+            .MinBy(s => Enumerable.Range(-20, 41).Max(i => Math.Abs(((ride.At(s + i * 0.1f).yaw - ride.At(s).yaw) % 360 + 540) % 360 - 180)));
+        var (at, yaw, _) = ride.At(when);
+        var (along, left) = Road.From(at.X, at.Y);
+        JsonElement Blocks() => friend.Need("POST", "/street/here", new { how = "foot", time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left + 5, yaw = 90, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves = 0 });
+        Blocks();
+        Arrest(boss, Near);
+        float most = 0, nearest = float.MaxValue;
+        for (var began = Stopwatch.StartNew(); ; Thread.Sleep(80))
+        {
+            Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(ride.Takes + 30), "it never got there");
+            var here = Here(boss, Near);
+            Blocks();
+            if (Get(here, "ride") is null) break;
+            if (Car(here) is not { } car) continue;
+            nearest = Math.Min(nearest, Vector2.Distance(OnMap(car), at));
+            most = Math.Max(most, Math.Abs(car.GetProperty("side").GetSingle()));
+            Assert.That(RideAround.Hits(OnMap(car), car.GetProperty("yaw").GetSingle(), at, yaw, Parking.HalfWide, Parking.HalfLong, -0.1f), Is.False, $"through the van at {began.Elapsed.TotalSeconds:0.0} seconds");
+            // Where every game puts it, from what it's told.
+            var drawn = RideAround.Beside(ride.At(car.GetProperty("so").GetSingle()), car.GetProperty("side").GetSingle(), car.GetProperty("leans").GetSingle());
+            Assert.That(Vector2.Distance(drawn.at, OnMap(car)), Is.LessThan(0.3f));
+        }
+        Assert.That(nearest, Is.LessThan(6), "it never came by");
+        Assert.That(most, Is.GreaterThan(1), "it never moved over");
+    }
+
     [Test]
     public void SomebodyCaughtAtTheJailIsWalkedIn()
     {

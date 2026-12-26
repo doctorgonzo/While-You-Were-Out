@@ -147,7 +147,7 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can, long who)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can, long who)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who, float[] spots)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
         foreach (int lot in _leaving.Keys) WalkBack(lot);
@@ -166,6 +166,7 @@ public sealed partial class Robberies : BackgroundService
             bool beeping, quiet, otherWay;
             float sirens;
             int round, taken;
+            float[] spots;
             int[] who; // which officer each of them is, so nobody's taken for somebody else as they leave
             lock (job)
             {
@@ -174,6 +175,7 @@ public sealed partial class Robberies : BackgroundService
                 if (job.OnBeat is { } beat) Brief(beat);
                 sirens = job.CarIsComing ? Math.Max(0, job.PoliceAt - job.Time) : -1;
                 (quiet, otherWay, taken) = (job.QuietPolice, job.Answering?.OtherWay == true, job.CarsTaken);
+                spots = [job.SpotOf(0), job.SpotOf(1)];
                 looking.AddRange(job.LookingOut);
                 HoldUp(one, job);
                 // Whoever left their round to come after them is last, and it's theirs that's stopped.
@@ -192,7 +194,7 @@ public sealed partial class Robberies : BackgroundService
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
                     .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account), job.Robbers[r].Account)).ToArray();
             }
-            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay, taken, who);
+            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay, taken, who, spots);
         }
         _lookingOut = [.. looking.Distinct()];
     }
@@ -991,6 +993,7 @@ public sealed partial class Robberies : BackgroundService
                     job.Referee.Leave();
                     return Results.BadRequest("You're already in somewhere.");
                 }
+                (job.Referee.Job.IsKept, job.Referee.Job.InRoadNow) = (_walkers.IsKept, () => _walkers.VansStand);
                 _jobs[job.Id] = job;
                 if (crew != null) (lead.Together.Crews[crew.Number], crew.EmptySince) = (crew, null);
                 if (idle) _live.TryRemove(lead.Lot, out _); // somebody's in it again
@@ -1141,6 +1144,7 @@ public sealed partial class Robberies : BackgroundService
             if (proving && IsBeingRobbed(lot)) return Results.BadRequest("Somebody's in there right now.");
             if (!proving && customer == null && owner != null && _jobs.Values.Any(j => j.Lot == lot && j.Robber == owner.Account && j.Referee.Job.Proving && !j.Ended)) return Results.BadRequest(SomeonesHome);
             job.Referee.Job.Robbers[job.Referee.Robber].Outfit = job.Outfit; // what anybody who comes in after sees them in (Issue 34 gaps)
+            (job.Referee.Job.IsKept, job.Referee.Job.InRoadNow) = (_walkers.IsKept, () => _walkers.VansStand);
             _jobs[job.Id] = job;
         }
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house" : customer != null ? $"lot {lot} ► {job.RobberName} came in to shop at {shop?.Name}"

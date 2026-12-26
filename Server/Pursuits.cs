@@ -21,6 +21,7 @@ public sealed class Pursuits
         public bool Settled;
         public DateTime Ran = DateTime.UtcNow;
         public Quarry Last;
+        public volatile long[] Caught = [];
     }
 
     public readonly record struct Quarry(bool Driving, bool Gone, Vector2 Van, float VanYaw, Vector2? Feet, float Height = 0);
@@ -152,6 +153,7 @@ public sealed class Pursuits
                 bool had = p.Chase.HasVan;
                 if (_walkers.QuarryOf(p.Who) is { } q) p.Last = q;
                 else p.Last = p.Last with { Gone = true };
+                p.Chase.Stays = () => Array.Exists(p.Caught, who => _walkers.IsKept(who));
                 var them = new CarChase.Quarry { Driving = p.Last.Driving, Gone = p.Last.Gone, Van = p.Last.Van, VanYaw = p.Last.VanYaw, Feet = p.Last.Feet, Height = p.Last.Height };
                 // A short step at a time, or a car would go through things.
                 for (float left = Math.Min(dt, 0.5f); left > 0.001f; left -= 0.1f)
@@ -279,6 +281,7 @@ public sealed class Pursuits
     void Bust(Pursuit p, long who, int among)
     {
         _robberies.ArrestedOnRoad(who);
+        p.Caught = [.. p.Caught, who];
         if (CarFor(p) is { } car) _offered[who] = car;
         try
         {
@@ -310,7 +313,7 @@ public sealed class Pursuits
     IEnumerable<object> RidesNear(Vector2 here) => _walkers.Rides().Where(r => Vector2.Distance(r.At, here) < Seen).Select(r => new
     {
         id = r.Id, lot = -1, x = MathF.Round(r.At.X, 2), z = MathF.Round(r.At.Y, 2), yaw = MathF.Round(r.Yaw, 1), speed = MathF.Round(r.Speed, 1), after = r.On ? _walkers.KeyOf(r.Who) : 0, siren = r.On,
-        isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false, fromX = r.From.X, fromZ = r.From.Y, so = r.So,
+        isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false, fromX = r.From.X, fromZ = r.From.Y, so = r.So, rate = MathF.Round(r.Rate, 3), side = MathF.Round(r.Side, 2), leans = MathF.Round(r.Leans, 1),
         isParked = r.IsParked, comes = r.Comes, was = r.Was, parkedAt = r.ParkedAt, facing = r.Facing, isSecond = r.IsSecond,
     });
 

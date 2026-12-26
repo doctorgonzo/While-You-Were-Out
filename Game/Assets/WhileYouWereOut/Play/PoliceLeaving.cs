@@ -18,10 +18,10 @@ namespace WhileYouWereOut.Play
         bool _otherWay;
 
         /// <summary>Sends off whichever of the two there are. The one behind goes first, and it never came the other way. (PoliceCar.SecondCar)</summary>
-        public static void Go(Transform first, Transform second, Neighborhood street, Neighborhood.Lot lot, System.Numerics.Vector3 van, bool otherWay)
+        public static void Go(Transform first, Transform second, Neighborhood street, Neighborhood.Lot lot, System.Numerics.Vector3 van, bool otherWay, float spot, float secondSpot)
         {
-            if (second) Go(second, street, lot, van, false, BreakIn.SecondCar, 0);
-            if (first) Go(first, street, lot, van, otherWay, 0, second ? Police.AfterTheSecond : 0);
+            if (second) Go(second, street, lot, van, false, secondSpot, 0);
+            if (first) Go(first, street, lot, van, otherWay, spot, second ? Police.AfterTheSecond : 0);
         }
 
         static void Go(Transform car, Neighborhood street, Neighborhood.Lot lot, System.Numerics.Vector3 van, bool otherWay, float behind, float wait)

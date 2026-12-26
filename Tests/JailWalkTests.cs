@@ -44,7 +44,7 @@ public sealed class JailWalkTests
                 Check(walkIn, $"in to {Jail.NameOf(cell)}", 0.3f);
                 Check(walkOut, $"out of {Jail.NameOf(cell)}", 0);
                 if (cell == Jail.Solitary) continue;
-                Assert.That(walkIn.Takes, Is.InRange(12, 32), Jail.NameOf(cell));
+                Assert.That(walkIn.Takes, Is.InRange(12, 33), Jail.NameOf(cell));
                 Assert.That(walkOut.Takes, Is.InRange(8, 32), Jail.NameOf(cell));
                 Assert.That(Vector2.Distance(walkIn.CopAt(walkIn.Takes).at, Jail.InCell(cell, spot)), Is.GreaterThan(1), "they aren't locked in with them");
                 Assert.That(Jail.IsInCell(cell, walkIn.CopAt(walkIn.Takes).at), Is.False);

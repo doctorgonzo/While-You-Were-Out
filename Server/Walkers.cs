@@ -138,6 +138,9 @@ public sealed partial class Walkers(Accounts accounts)
         public Vector2 From;
         public float So;
 
+        /// <summary>How much of a second on its way goes by in a real one, how far to the right of it that is, and how far it's turned for that.</summary>
+        public float Rate = 1, Side, Leans;
+
         /// <summary>The lot it was parked at, having come for them, and which way it was facing. -1 if there wasn't one, and it's only there for the ride.</summary>
         public int ParkedAt = -1;
         public float Facing;
@@ -159,6 +162,12 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, (int id, Vector2 at, float yaw)?> TakeChaseCar = _ => null;
 
     public Func<List<PoliceCar>> Rides = () => [];
+
+    /// <summary>Moves those along, around whatever's on wheels and whoever's on foot.</summary>
+    public Action<IReadOnlyList<InTheRoad>, IReadOnlyList<Vector2>> DriveRides = (_, _) => { };
+
+    /// <summary>Whether somebody's in cuffs with no car there for them yet, so nobody leaves them. It needs no locks.</summary>
+    public Func<long, bool> IsKept = _ => false;
 
     /// <summary>The cops walking somebody in or out of the jail, near a spot. Filled in by Lockup.</summary>
     public Func<long, Vector2, bool, List<object>> WalksNear = (_, _, _) => [];
@@ -487,6 +496,18 @@ public sealed partial class Walkers(Accounts accounts)
 
     public bool IsAnybodyNear(Vector2 at, float meters) => _people.Values.Any(p => p is { Out: true, At: { } spot } && Vector2.Distance(spot.How == Driving ? spot.VanAt : spot.At, at) < meters);
 
+    /// <summary>Where everybody's van was a moment ago. The police look at it with a house of theirs held, so it's only ever swapped whole.</summary>
+    public IReadOnlyList<InTheRoad> VansStand => _vansStand;
+    volatile InTheRoad[] _vansStand = [];
+    long _stood;
+
+    void SeeVans()
+    {
+        long now = Environment.TickCount64, was = Interlocked.Read(ref _stood);
+        if (now - was < 150 || Interlocked.CompareExchange(ref _stood, now, was) != was) return;
+        _vansStand = [.. VansNow().Select(v => new InTheRoad { At = v.at, Yaw = v.yaw, HalfWide = Parking.HalfWide, HalfLong = Parking.HalfLong })];
+    }
+
     /// <summary>Told every time anybody says where they are.</summary>
     public Action Moved = () => { };
 
@@ -540,7 +561,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<IEnumerable<(int lot, float time, EntityState at, string skin)>> ResidentsOut = () => [];
 
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
-    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can, long who)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who)>> Police = () => [];
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can, long who)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who, float[] spots)>> Police = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it. Their van will do, unless they have to be there themselves.</summary>
     public bool IsNear(long account, int lot, float meters, bool orVan = true) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -729,7 +750,7 @@ public sealed partial class Walkers(Accounts accounts)
             others.Add(Shown(id, person, at, quiet, mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mates.Contains(id)));
         // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
-            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, p.taken, p.who, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
+            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, p.taken, p.who, p.spots, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can, key = KeyOf(b.who) }).ToArray() }).ToList();
         var residents = ResidentsOut().Where(r => Vector2.Distance(Road.OutOfLot(r.lot, r.at.Position.X, r.at.Position.Z), here) <= FarthestSeen)
             .Select(r => new { r.lot, time = MathF.Round(r.time, 2), r.skin, x = Cm(r.at.Position.X), y = Cm(r.at.Position.Y), z = Cm(r.at.Position.Z), yaw = Turn(r.at.Yaw), state = r.at.State }).ToList();
@@ -738,6 +759,7 @@ public sealed partial class Walkers(Accounts accounts)
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (now - p.Heard <= GoneAfter || Stays(id) || IsLingering(p)) && (InThere(id, last)?.at ?? last) is var at
             ? new { key = p.Key, leads = id == leader, van = p.VanLook, name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome && !IsLeft(p) ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = JobOf(id) + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = JobOf(id), locked = IsInCell(id), taken = TakenIn(id), lives = p.Lives }
             : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id), taken = 0, lives = 0 }).ToList();
+        SeeVans();
         Moved();
         if (given.Hit != 0) Traffic?.Hit(who.Id, given.Hit, given.HitId);
         var (yes, soon) = PromisesOf(who.Id);

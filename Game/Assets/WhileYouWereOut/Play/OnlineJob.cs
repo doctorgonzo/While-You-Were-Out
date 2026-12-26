@@ -365,6 +365,10 @@ namespace WhileYouWereOut.Play
                     case "answer":
                         Job.HearAnswer(Number(1), float.Parse(words[2], CultureInfo.InvariantCulture), Number(3) == 1);
                         break;
+                    case "spots":
+                        float Spot(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
+                        Job.HearSpots(Spot(1), Spot(2), Spot(3));
+                        break;
                     case "loose":
                         Job.HearLooseDog(Number(1), StateText.Read(words, 2));
                         break;

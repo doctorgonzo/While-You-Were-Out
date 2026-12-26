@@ -95,16 +95,18 @@ namespace WhileYouWereOut.Rules
         List<List<Tile>> _rooms;
         readonly HashSet<int> _searched = new HashSet<int>();
         List<Vector3> _around;
-        Vector3 _car, _beatFrom; // where a cop going by left their round
+        DogMap _copMap;
+        Vector3 _beatFrom; // where a cop going by left their round
         int _back = -1;
 
-        /// <summary>Where the car pulls up, as the house has it: behind the van.</summary>
+        /// <summary>Where the car usually pulls up, as the house has it: behind the van. (PoliceSpots)</summary>
         Vector3 CarSpot => House.Van + new Vector3(6.5f, 0, 0);
 
         void Arrive()
         {
             _copsAt = _lastSeen = Time;
             LearnTheHouse();
+            PickSpots(now: true);
             int come = Math.Clamp(Crowd + 1 + (_calledMore ? 1 : 0), Responders, MostCalled);
             for (int i = 0; i < (PoliceTake == null ? Responders : come); i++) PullUp(i);
             Write("The police got here");
@@ -115,21 +117,18 @@ namespace WhileYouWereOut.Rules
         {
             CopsSent = Math.Max(CopsSent, cop + 1);
             _copJoined[cop] = Time + cop / 2 * SecondCarBehind;
-            Cops[cop] = new EntityState { Position = CarOf(cop) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, -0.03f, 1.3f), Yaw = 0, State = (int)CopMode.InCar };
+            Cops[cop] = new EntityState { Position = OutOf(cop) - Vector3.UnitY * 0.03f, Yaw = 0, State = (int)CopMode.InCar };
             CopThink(cop, CopMind.Waiting);
         }
 
         /// <summary>How far behind the first car a second one stops.</summary>
         public const float SecondCar = 6.2f, SecondCarBehind = 2; // meters, and seconds
 
-        Vector3 CarOf(int cop) => _car + Vector3.UnitX * (cop / 2 * SecondCar);
-
         /// <summary>What any of them needs to get around here, once.</summary>
         void LearnTheHouse()
         {
             if (_copLegs != null) return;
-            _car = CarSpot;
-            var map = new DogMap(this, Solid, true) { ThroughDoors = true, OnRoad = OnTheRoad };
+            var map = _copMap = new DogMap(this, Solid, true) { ThroughDoors = true, OnRoad = OnTheRoad };
             _copLegs = Enumerable.Range(0, MostCops).Select(_ => new DogLegs(this, map)).ToArray();
             _rooms = RoomsInside();
             // A way out the back, if there is one.
@@ -199,7 +198,7 @@ namespace WhileYouWereOut.Rules
         List<Vector3> AroundTheHouse()
         {
             var ground = House.Floors.Where(t => t.Y == 0 && House.IsInside(t.Center)).ToList();
-            if (ground.Count == 0) return new List<Vector3> { _car };
+            if (ground.Count == 0) return new List<Vector3> { CarSpot };
             float x0 = ground.Min(t => t.X) - 1.5f, x1 = ground.Max(t => t.X) + 2.5f, z0 = ground.Min(t => t.Z) - 1.5f, z1 = ground.Max(t => t.Z) + 2.5f;
             const float edge = HouseLayout.Yard - 0.5f, far = HouseLayout.LotSize + edge;
             float X(float x) => Math.Clamp(x, -edge, far);
@@ -308,6 +307,7 @@ namespace WhileYouWereOut.Rules
             bool alone = _idling || Robbers.Any(r => r.Customer && !r.Left); // whoever it was has gone, and the police still have a look
             if (!anybody && !alone) return;
             SendNearest();
+            PickSpots();
             if (!PoliceHere && Time >= PoliceAt) Arrive();
             if (!CopsAbout) return;
             MoreArrive();
@@ -371,6 +371,8 @@ namespace WhileYouWereOut.Rules
                 if (CopThought(cop) >= CopDownFor) CopThink(cop, CopMind.Chase);
                 return;
             }
+
+            if (StaysWith(cop, ref them, dt)) return;
 
             // A door in the way gets opened, or forced if it's locked, before anybody goes on. A trap gets made safe.
             if (Time < _copBusyUntil[cop])
@@ -577,6 +579,7 @@ namespace WhileYouWereOut.Rules
                         Show(ref them, CopMode.Cuffing);
                         if ((_copHolds[cop] += dt) < CuffTakes || PoliceTake == null) break; // the server says so, if it was
                         (Outcome, CauseOfDeath) = (Outcome.Busted, Cuffed);
+                        _cuffed[cop] = (Me.Account, me, Time);
                         Write("The police cuffed them");
                         // With more of them to find, whoever made the arrest is busy with it.
                         if (Crowd > 0) CopThink(cop, CopMind.Leave);
@@ -612,7 +615,7 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case CopMind.Leave:
-                    bool atCar = WalksOff(cop, ref them, dt) || !_onFoot[cop] && Go(ref them, cop == Beat ? _beatFrom : CarOf(CarFor(cop) * 2) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, 0, 1.3f), CopWalks) && (cop == Beat || HasCarFor(cop));
+                    bool atCar = WalksOff(cop, ref them, dt) || !_onFoot[cop] && Go(ref them, cop == Beat ? _beatFrom : OutOf(CarFor(cop) * 2 + cop % 2), CopWalks) && (cop == Beat || HasCarFor(cop));
                     Show(ref them, CopMode.Walking);
                     if (atCar) CopThink(cop, CopMind.Gone);
                     break;
