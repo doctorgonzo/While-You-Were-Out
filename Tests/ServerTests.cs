@@ -444,6 +444,17 @@ public sealed class ServerTests
         Assert.That(who.Need("GET", "/me").GetProperty("name").GetString(), Is.EqualTo("Renamed"));
         Assert.That((int)Admin("/admin/kick", new { id = who.Id }).StatusCode, Is.EqualTo(204));
         Assert.That(who.Ask("GET", "/me").status, Is.EqualTo(401), "kicked means signed out");
+        string WhyOut(Player player)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + "/money");
+            ask.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", player.Token);
+            return server.Http.Send(ask).Headers.TryGetValues("X-WYWO-Out", out var why) ? why.Single() : null;
+        }
+        Assert.That(WhyOut(who), Is.EqualTo("kicked"), "so their game can say so and close");
+        var pest = server.Join("Pest");
+        Assert.That(WhyOut(pest), Is.Null);
+        Assert.That((int)Admin("/admin/ban", new { id = pest.Id, on = true }).StatusCode, Is.EqualTo(204));
+        Assert.That(WhyOut(pest), Is.EqualTo("banned"));
         Assert.That((int)Admin("/admin/ban", new { id = who.Id, on = true }).StatusCode, Is.EqualTo(204));
         Assert.That(server.Sql("SELECT banned FROM accounts WHERE id = $0", who.Id)[0][0], Is.EqualTo(1L));
         long boss = people.Single(p => p.GetProperty("operator").GetBoolean()).GetProperty("id").GetInt64();

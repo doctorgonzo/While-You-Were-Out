@@ -78,6 +78,7 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] Pause, then Report: the people near you are listed with how far and which way, and so is the house you're at
 - [ ] A report shows up in the admin window, and "Find them" finds them
 - [ ] "Not OK for kids" and "Illegal" are on the list, and in the admin window they're red and on top
+- [ ] Kick somebody who's playing, from the admin window: "You've been kicked" covers their whole screen, and the game closes a few seconds later. They can open it again and sign back in. Banning does the same, and they can't
 - [ ] Report on a crew board card takes two presses
 - [ ] Delete account on the first screen, **with a spare account**: it asks for the name, then the lot's empty and you're signed out
 - [ ] The buttons on the first screen still fit with Delete account there

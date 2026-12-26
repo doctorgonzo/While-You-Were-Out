@@ -191,12 +191,12 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
     IResult Delete(HttpContext context, IdIn given) =>
         !Allowed(context) ? Results.NotFound() : leaving.Erase(given.Id) is { } why ? Results.BadRequest(why) : Results.NoContent();
 
-    /// <summary>Off the street and signed out. They can sign straight back in: banning is for keeping them out.</summary>
+    /// <summary>Off the street and signed out, and their game closes. They can sign straight back in: banning is for keeping them out.</summary>
     IResult Kick(HttpContext context, IdIn given)
     {
         if (!Allowed(context)) return Results.NotFound();
         if (accounts.IsOperator(given.Id)) return Results.BadRequest("They run this server.");
-        accounts.SignOutEverywhere(given.Id);
+        accounts.Kick(given.Id);
         doors.GetUp(given.Id);
         Terminal.Say("AUTH", $"account #{given.Id} was kicked from the admin window", Shade.Loud);
         return Results.NoContent();

@@ -1723,6 +1723,20 @@ public sealed class PlayTests
             Assert.That(closed, Is.EqualTo(1));
             yield return new WaitForSecondsRealtime(10);
             Assert.That(closed, Is.EqualTo(2));
+
+            // Kicked: it covers the screen, and closes in a moment.
+            typeof(ClosingBanner).GetMethod("Forget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
+            (ClosingBanner.Close, Online.Version) = (() => closed++, mine);
+            using var kicked = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
+            kicked.Headers.Add("X-WYWO-Out", "kicked");
+            ClosingBanner.ShowOut(kicked);
+            ClosingBanner.ShowOut(kicked);
+            Say(null); // nothing calls it off
+            yield return new WaitForSecondsRealtime(1);
+            Picture("kicked");
+            Assert.That(closed, Is.EqualTo(2));
+            yield return new WaitForSecondsRealtime(4);
+            Assert.That(closed, Is.EqualTo(3), "once, and only once");
         }
         finally
         {

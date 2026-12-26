@@ -92,7 +92,43 @@ public sealed class Accounts(Database database, Operators operators)
 
     public bool IsBanned(long account) => database.Run("SELECT banned FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long banned && banned != 0, ("$id", account));
 
-    public void Ban(long account, bool banned) => database.Run("UPDATE accounts SET banned = $banned WHERE id = $id; DELETE FROM sessions WHERE account = $id AND $banned = 1",
+    /// <summary>On an answer to somebody who isn't signed in any more: why not, if they were thrown out. Their game says so and closes.</summary>
+    public const string OutHeader = "X-WYWO-Out";
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _thrownOut = new(); // by the fingerprint of their sign-in, until the server stops
+
+    /// <summary>Says "kicked" or "banned" on every answer to a game that was.</summary>
+    public Task Watch(HttpContext context, RequestDelegate next)
+    {
+        if (!_thrownOut.IsEmpty && Token(context.Request) is { } token && _thrownOut.TryGetValue(Fingerprint(token), out string? why)) context.Response.Headers[OutHeader] = why;
+        return next(context);
+    }
+
+    void Remember(long account, string why)
+    {
+        foreach (string print in database.Run("SELECT token FROM sessions WHERE account = $id", c =>
+        {
+            using var row = c.ExecuteReader();
+            var all = new List<string>();
+            while (row.Read()) all.Add(row.GetString(0));
+            return all;
+        }, ("$id", account))) _thrownOut[print] = why;
+    }
+
+    /// <summary>Signed out everywhere, and their game closes. They can sign straight back in.</summary>
+    public void Kick(long account)
+    {
+        Remember(account, "kicked");
+        SignOutEverywhere(account);
+    }
+
+    public void Ban(long account, bool banned)
+    {
+        if (banned) Remember(account, "banned");
+        SetBanned(account, banned);
+    }
+
+    void SetBanned(long account, bool banned) => database.Run("UPDATE accounts SET banned = $banned WHERE id = $id; DELETE FROM sessions WHERE account = $id AND $banned = 1",
         c => c.ExecuteNonQuery(), ("$banned", banned ? 1 : 0), ("$id", account));
 
     /// <summary>Premium from whoever runs the place, for nothing. Taking it back leaves premium that was bought. False if there's nobody with that number.</summary>

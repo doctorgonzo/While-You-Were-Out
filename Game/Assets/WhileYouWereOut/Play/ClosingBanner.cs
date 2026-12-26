@@ -12,10 +12,11 @@ namespace WhileYouWereOut.Play
     /// server that's counting down says how many seconds are left (see Server/Closing.cs), so it shows up within a moment of
     /// being asked for. Clicks and keys go through to the game under it. When the time's up, it closes the game,
     /// unless that's still on the start screen. Nobody's in the middle of anything there, except maybe an update.
+    /// Somebody who's been kicked or banned gets it over the whole screen, and right away.
     /// </summary>
     public sealed class ClosingBanner : MonoBehaviour
     {
-        const string Header = "X-WYWO-Closing", SayHeader = "X-WYWO-Say";
+        const string Header = "X-WYWO-Closing", SayHeader = "X-WYWO-Say", OutHeader = "X-WYWO-Out";
         public const string VersionHeader = "X-WYWO-Version";
         const int BehindFor = 7; // seconds of countdown for a game that's behind
 
@@ -36,6 +37,8 @@ namespace WhileYouWereOut.Play
         static int _saidNumber;
         static bool _closed, _behind;
         static float _saidSince;
+        static string _out; // why they're out: "kicked", "banned", or empty if the server didn't say
+        static DateTime _outAt;
         static string _newer;
 
         /// <summary>The version the server wants, if it's newer than this one. The start screen offers it.</summary>
@@ -50,7 +53,7 @@ namespace WhileYouWereOut.Play
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget()
         {
-            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, _newer, Close) = (null, null, 0, false, false, null, Prototype.Quit);
+            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, _newer, _out, Close) = (null, null, 0, false, false, null, null, Prototype.Quit);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -74,6 +77,16 @@ namespace WhileYouWereOut.Play
                 if (!int.TryParse(parts[0], out int seconds)) return;
                 _endsAt = DateTime.UtcNow.AddSeconds(seconds);
                 _restart = parts.Length < 2 || parts[1] != "stop";
+            }
+        }
+
+        /// <summary>They're not signed in any more, in the middle of playing. Nothing calls that off.</summary>
+        public static void ShowOut(HttpResponseMessage reply)
+        {
+            lock (Gate)
+            {
+                if (_out != null || StartScreen.IsUp) return;
+                (_out, _outAt, _closed) = (reply.Headers.TryGetValues(OutHeader, out var why) ? why.FirstOrDefault() ?? "" : "", DateTime.UtcNow, false);
             }
         }
 
@@ -116,12 +129,17 @@ namespace WhileYouWereOut.Play
         {
             lock (Gate)
             {
-                if (_endsAt == null) _closed = false;
-                if (_closed || _endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
+                if (_endsAt == null && _out == null) _closed = false;
+                if (_out != null)
+                {
+                    if (_closed || (DateTime.UtcNow - _outAt).TotalSeconds < Lingers) return;
+                    _closed = true;
+                }
+                else if (_closed || _endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
                 _closed = true;
                 if (StartScreen.IsUp)
                 {
-                    _endsAt = null;
+                    (_endsAt, _out) = (null, null);
                     return;
                 }
             }
@@ -134,7 +152,15 @@ namespace WhileYouWereOut.Play
             if (Event.current.type != EventType.Repaint) return;
             DateTime? endsAt;
             bool restart, behind;
-            lock (Gate) (endsAt, restart, behind) = (_endsAt, _restart, _behind);
+            string shownOut;
+            lock (Gate) (endsAt, restart, behind, shownOut) = (_endsAt, _restart, _behind, _out);
+            if (shownOut != null)
+            {
+                Gui.Begin();
+                Gui.Fill(new Rect(0, 0, Gui.Width, 720), new Color(0.05f, 0.02f, 0.03f));
+                Gui.Text(new Rect(0, 300, Gui.Width, 120), shownOut == "kicked" ? "YOU'VE BEEN KICKED" : shownOut == "banned" ? "YOU'VE BEEN BANNED" : "YOU'VE BEEN SIGNED OUT", 72, Gui.Palette.Red, TextAnchor.MiddleCenter, bold: true);
+                return;
+            }
             DrawSaid(endsAt != null);
             if (endsAt is not { } ends) return;
             int left = Math.Max(0, (int)Math.Ceiling((ends - DateTime.UtcNow).TotalSeconds));

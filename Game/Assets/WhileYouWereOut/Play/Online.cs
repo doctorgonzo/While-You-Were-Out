@@ -150,6 +150,14 @@ namespace WhileYouWereOut.Play
             _http.Dispose();
         }
 
+        /// <summary>The server doesn't know this sign-in any more, so there's no playing on. The game closes, unless there's a newer one on disk.</summary>
+        void ShownOut(HttpResponseMessage reply)
+        {
+            string sent = reply.RequestMessage?.Headers.Authorization?.Parameter;
+            _token = null;
+            if (!_over && sent != null && (Token == null || Token == sent)) ClosingBanner.ShowOut(reply);
+        }
+
         /// <summary>Everything asked of the server goes through here, so all of it's timed.</summary>
         async Task<HttpResponseMessage> Deliver(HttpRequestMessage request)
         {
@@ -307,7 +315,7 @@ namespace WhileYouWereOut.Play
             string answer = await reply.Content.ReadAsStringAsync();
             if (reply.StatusCode == HttpStatusCode.Unauthorized)
             {
-                _token = null; // the one on disk might be newer
+                ShownOut(reply);
                 throw new Refused("You're not signed in any more. Restart the game to sign in.");
             }
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused(answer.Trim('"'));
@@ -326,7 +334,7 @@ namespace WhileYouWereOut.Play
             if (reply.StatusCode == HttpStatusCode.NotFound) return null;
             if (reply.StatusCode == HttpStatusCode.Unauthorized)
             {
-                _token = null; // the one on disk might be newer
+                ShownOut(reply);
                 throw new Refused("You're not signed in any more. Restart the game to sign in.");
             }
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
