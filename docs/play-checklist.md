@@ -13,13 +13,19 @@ A is the one doing it, and B is watching from the street, unless it says otherwi
 **Driving away**
 
 - [ ] A robs a house, gets in, and drives off the lot: no end screen, no dark screen, and the same song. B sees one van the whole time
-- [ ] A crew: B rides along, and is still in the same seat once they're down the street
+- [ ] A crew: A floors it off the lot with B riding along. B stays in the same seat, and the van never stops, jumps, or vanishes as it leaves. The same for somebody watching from the lot
 - [ ] B is still in the house when A drives off. A comes back for them, and B gets in and gets away
 - [ ] A is arrested, and B is in the house: B can take the wheel, leads the crew, and has the loot
 - [ ] A quits the game at the wheel with B in the van: it stops within a few seconds, and B can get out
 - [ ] Park down the block and rob the house next door: the van's where it was left, and the compass says so
 - [ ] The police chase the van off the lot, and it's the same car that was after you
 - [ ] A's leading the crew, and is arrested on the road with loot in the van: everybody who wasn't arrested gets an equal share
+- [ ] A gets in and out of the van on a job, with B on the street, and then with B in A's crew inside the house: one of A the whole time, and no popping
+- [ ] A gets out while the van's still rolling: B sees no hop
+- [ ] B joins A's crew, and later takes it over: nobody sees a van jump or change color
+- [ ] A quits on the street, next to the van: A stands there for a minute, then gets in and drives off. Too far from the van, A walks off
+- [ ] B quits in a passenger seat on a job, and A drives off: B's still in the seat
+- [ ] A quits with the police after them: they're still arrested, and B sees them taken away
 - [ ] A gets in and out of the van on an ordinary street, by the front and by the back doors: B sees them walk to the door and climb in, and nobody's in the seat until they're there
 
 **Going to jail**
@@ -27,13 +33,17 @@ A is the one doing it, and B is watching from the street, unless it says otherwi
 - [ ] A is cuffed in a house, on the lawn, and at the wheel. Each time: no dark screen, and into the back of a police car
 - [ ] B sees A in the back of it, the cop at the wheel, and nobody's hat through the roof
 - [ ] The car that came for A is the one that leaves with them. It gets around A's van, and B never sees another one turn up
-- [ ] Two of you are arrested in one house, more than a few seconds apart: watch where the second police car comes from
+- [ ] A is arrested after a car chase: they leave in the car that chased them, with the cop back at the wheel first
+- [ ] Three of you are arrested at one house, a few seconds apart: once the parked cars have gone, the next one drives up from down the road, and whoever's waiting stands there in cuffs
+- [ ] A breaks out of jail and is caught a long way off: a police car drives up, and takes them back
+- [ ] Two officers walk back at different times: each is the one who was standing there, and nobody swaps places
 - [ ] The owner comes home with police on the lawn: they walk back to their car and drive off. If it's already gone to the jail, they walk off down the road
 - [ ] The road closed sign and the barricade go up after the police have gone, and not while you're looking
 - [ ] Nothing A presses skips the ride or the walk
 - [ ] B stands by the jail and sees A walked in, in cuffs. The gates open for the two of them, and not for B
 - [ ] A pays, or does their time: a cop walks them to the front door, and they can walk away from there
 - [ ] Both arrested at once: they aren't standing in each other on the way in
+- [ ] A quits on the ride: B sees them in the back all the way to the jail
 - [ ] A quits on the ride, and on the walk, and comes back: they're in the cell
 
 **Bodies**
@@ -73,6 +83,7 @@ A is the one doing it, and B is watching from the street, unless it says otherwi
 **A bad connection**
 
 - [ ] B turns the Wi-Fi off for about 10 seconds: everybody on the street stands still, nobody vanishes, and they all carry on when it's back
+- [ ] The same with a cop at a break-in, and with A halfway through some graffiti: no second cop, and the paint stays
 
 ## Should be fixed
 

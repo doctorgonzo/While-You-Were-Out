@@ -6,7 +6,7 @@ What's new in each version, newest first. The plan for what comes next is in
 ## Next version (draft: no number or name yet)
 
 - **You drive away from a job now.** Get in, and drive the van off the lot. There's no end screen: you're still at the wheel, and the police might be right behind you. Your crew can ride along.
-- **An arrest is a ride to jail.** The police car that came for you is the one you leave in. You sit in the back the whole way, a cop walks you to your cell in cuffs, and another walks you out when you're done. Everybody on the street can see it.
+- **An arrest is a ride to jail.** The police car that came for you, or chased you down, is the one you leave in. If there isn't one near, you wait in cuffs until one drives up, and that goes for getting caught after a jailbreak, too. You sit in the back the whole way, a cop walks you to your cell in cuffs, and another walks you out when you're done. Everybody on the street can see it.
 - **Ways out of jail.** There's something behind one of the posters. There's also a laundry truck, a staff uniform, tied sheets, and a tunnel, and a crew on the outside can help. Everybody locked up wears orange. If somebody quits halfway out, their cell shuts and everybody else can carry on. A few seconds of bad connection won't put you back in yours.
 - **Everybody in a shop is in the same shop,** customers, burglars, the owner, the clerk, and the police.
 - **Your storage unit is really in the yard.** Roll up the door and walk in. Anybody going by can look in while it's open.
@@ -16,9 +16,11 @@ What's new in each version, newest first. The plan for what comes next is in
 - **The van stays where you parked it,** even if you rob the house next door, and it's on your compass. In a crew, that's the leader's van.
 - **If your crew's leader is arrested, anybody can take the wheel,** and whoever does leads the crew. If the driver drops out, everybody can still get out.
 - **If your leader's arrested on the road, whoever wasn't splits what was in the van.**
-- **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat.
-- **The police leave when they're done.** They walk back to their car and drive off, and the road closed sign waits until they've gone.
-- **A bad connection doesn't empty the street.** For a few seconds, people stand still. They used to vanish.
+- **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat, on a job too.
+- **Vans stay put, and keep their paint,** until nobody's looking. They used to jump or change color in front of you when somebody joined a crew or took one over.
+- **People who quit don't vanish.** After a minute, they drive off, or walk if their van isn't nearby. If the police are after them, they stay and get arrested. A crewmate who quits in the van keeps their seat when it drives off.
+- **The police leave when they're done.** Each officer walks back to the car and it drives off, and the road closed sign waits until they've gone.
+- **A bad connection doesn't empty the street.** For a few seconds, people stand still. They used to vanish, and so did half-sprayed graffiti.
 - **No dark flash** when you get out of the van or nod off at home.
 - **The jail's stairs are solid, with a gate at the bottom of each,** and the signs in the jail and City Hall can be read.
 - **Trees stay out of houses.**
