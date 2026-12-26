@@ -14,6 +14,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>With the siren on, and once they've been dropped off.</summary>
         public const float Speed = 18, LeavesAt = 9;
 
+        /// <summary>Seconds it stands there first, while they're put in the back.</summary>
+        public const float Loads = 2.5f;
+
         /// <summary>Seconds it stands outside the jail once they're out, and how long it's around for after that.</summary>
         public const float Waits = 3, LeavesFor = 90;
 
@@ -27,7 +30,7 @@ namespace WhileYouWereOut.Rules
         readonly Drive _there, _away;
 
         /// <summary>Seconds till they're at the jail.</summary>
-        public float Takes => _there.Takes;
+        public float Takes => Loads + _there.Takes;
 
         /// <summary>Seconds till there's nothing left of it to see.</summary>
         public float Over => Takes + Waits + Math.Min(LeavesFor, _away.Takes);
@@ -59,7 +62,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Where it is this long after setting off, which way it's facing, and how fast it's going.</summary>
-        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Takes + Waits ? _there.At(seconds) : _away.Long < 1 ? _there.At(Takes) : _away.At(seconds - Takes - Waits);
+        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Takes ? _there.At(seconds - Loads) : seconds < Takes + Waits || _away.Long < 1 ? _there.At(float.MaxValue) : _away.At(seconds - Takes - Waits);
 
         /// <summary>A line down the right side of the road, with its corners cut the way a car would.</summary>
         static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null)

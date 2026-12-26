@@ -3,7 +3,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    // Being arrested: the ride in the back of the wagon, the cell, and being let go. The server says when you're in and when you're out.
+    // Being arrested: the ride in the back of the police car, or of the wagon if the server has no rides, the cell, and being let go. The server says when you're in and when you're out.
     // (docs/plan-station.md)
     public sealed partial class StreetPlayer
     {
@@ -34,21 +34,30 @@ namespace WhileYouWereOut.Play
         public bool LockedUp => _lockedUp;
 
         /// <summary>The cell you're in and what it takes to get out, once you're there.</summary>
-        public OnlineHouse.CellText InCell => _lockedUp && _rideLeft <= 0 ? Told : null;
+        public OnlineHouse.CellText InCell => _lockedUp && _rideLeft <= 0 && !InCopCar ? Told : null;
+
+        /// <summary>In the back of a police car, on the way to the jail. The server says when that's over, and nothing you press does. (docs/plan-seamless.md, step 4)</summary>
+        public bool InCopCar { get; private set; }
 
         /// <summary>How dark the picture is: going into the wagon, coming out of it, and until the server's said where you're going.</summary>
-        public float Shade => _waiting > 0 ? 1 : _rideLeft > 0 ? Mathf.Clamp01(Mathf.Max(1 - (RideTakes - _rideLeft) / DarkFor, 1 - _rideLeft / DarkFor)) : 0;
+        public float Shade => _waiting > 0 ? _stayed ? 0 : 1 : _rideLeft > 0 ? Mathf.Clamp01(Mathf.Max(1 - (RideTakes - _rideLeft) / DarkFor, 1 - _rideLeft / DarkFor)) : 0;
 
         /// <summary>They've been let go.</summary>
         public System.Action Freed = () => { };
 
-        /// <summary>You've just been arrested on a job, and the server's about to say which cell. Better a dark screen than a look at your own front door.</summary>
-        public void AwaitCell() => _waiting = WaitsFor;
+        /// <summary>
+        /// You've just been arrested on a job, and the server's about to say which cell. Better a dark screen than a look at your own front
+        /// door, unless you're still right where they put the cuffs on. Then you stay there, and can look around until the car's got you.
+        /// </summary>
+        public void AwaitCell(bool stayed = false) => (_waiting, _stayed) = (WaitsFor, stayed);
+        bool _stayed;
 
         /// <summary>True if there's nothing else you can do this frame.</summary>
         bool RunLockedUp()
         {
             var cell = Told;
+            int car = _street.Passersby ? _street.Passersby.InCopCar : 0;
+            if (InCopCar && car == 0) GetOut(cell);
             if (_street.Station) _street.Station.Lifts = _lockedUp && cell != null && (_digging || _crawling && _far < 2) ? cell.cell : -1;
             if (_street.Station) _street.Station.Holds = _lockedUp && cell is { open: false } ? cell.cell : -1;
             if (cell is { open: true })
@@ -71,6 +80,13 @@ namespace WhileYouWereOut.Play
                 if (cell == null)
                 {
                     _waiting = Mathf.Max(0, _waiting - Time.deltaTime);
+                    if (_waiting > 0 && _stayed && _motor)
+                    {
+                        Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+                        You.Turn((Controls != null ? Controls() : _controls.Read()).Turn);
+                        You.See(Mathf.Min(Time.deltaTime, 0.1f));
+                    }
+                    else if (_waiting <= 0 && _stayed) LeftBehind();
                     return _waiting > 0;
                 }
                 if (IsDown && _waiting <= 0) return false; // let them hit the ground first
@@ -81,6 +97,7 @@ namespace WhileYouWereOut.Play
                 LetGo();
                 return true;
             }
+            else if (car != 0 && !InCopCar) GetIn();
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
@@ -93,7 +110,8 @@ namespace WhileYouWereOut.Play
             {
                 You.Turn(input.Turn);
             }
-            if (_rideLeft > 0) RideWagon(input, dt);
+            if (InCopCar) RideInBack(dt);
+            else if (_rideLeft > 0) RideWagon(input, dt);
             else Serve(cell, input, dt);
             return true;
         }
@@ -101,7 +119,8 @@ namespace WhileYouWereOut.Play
         void TakeIn(OnlineHouse.CellText cell)
         {
             // Somebody who quit and came back has had theirs, and nobody's driven across the lobby.
-            bool rides = !_street.Passersby.CellAtFirst && Jail.FarFrom(new System.Numerics.Vector2(Feet.x, Feet.z)) > 20;
+            bool rides = !_street.Passersby.CellAtFirst && !_street.Passersby.HadRide && JailRide.Needed(new System.Numerics.Vector2(Feet.x, Feet.z)), cuffed = _waiting > 0;
+            _cameDark = Shade > 0 || _street.Passersby.CellAtFirst;
             (_tries, _picked, _picking) = (cell.tries, 0, false);
             NewToCell();
             NewToSneaking();
@@ -120,9 +139,15 @@ namespace WhileYouWereOut.Play
             _yours.Stop();
             _flashlight.On = false;
             Eyes.fieldOfView = Unzoomed;
-            StandInCell(cell);
             _lockedUp = true;
             _downUntil = -1;
+            if (_street.Passersby.InCopCar != 0)
+            {
+                if (!cuffed) Sounds.PlayFlat("handcuffs", 1.4f); // or they went on in the house, and that's been heard
+                GetIn();
+                return;
+            }
+            StandInCell(cell);
             if (rides) GetInWagon();
             else Arrive();
         }
@@ -133,6 +158,91 @@ namespace WhileYouWereOut.Play
             var at = Jail.InCell(cell.cell, cell.spot);
             StandAt(new Vector3(at.X, 0.03f, at.Y));
             (_yaw, _pitch) = (Jail.LooksOut(cell.cell), 0); // at the bars
+        }
+
+        // The ride in the back of a police car
+
+        const float LooksUp = -50, LooksDown = 60, Twists = 150; // degrees, with your hands behind you
+        const float PutIn = 1.1f, FromNear = 25; // seconds, and meters. From any further off it's a blink instead
+        float _gettingIn = 1;
+        Vector3 _wasAt;
+        Quaternion _wasTurned;
+
+        void GetIn()
+        {
+            StandUp();
+            _rideAt = Feet;
+            You.Motor.Sit();
+            (Driving, Seat, InCopCar) = (false, 0, true);
+            if (_van) SetDriver(_van, false);
+            _street.Life.RidingIn = _street.Passersby.InCopCar;
+            var car = _street.Life.JailCar(_street.Life.RidingIn);
+            (_wasAt, _wasTurned) = (Eyes.transform.position, Eyes.transform.rotation);
+            _gettingIn = car && Shade <= 0 && !_cameDark && Vector3.Distance(car.position, _wasAt) < FromNear && CanSee(car) ? 0 : 1;
+            (_yaw, _pitch) = (car ? car.eulerAngles.y : 0, 0);
+            _inBack = float.NaN;
+            _ride = Sounds.FlatLoop("wagon_inside", OnBody);
+            if (_gettingIn >= 1) Jolt.Flash(Color.black, 0.5f);
+            Sounds.PlayFlat("van_door");
+        }
+
+        /// <summary>Whether the view can go straight there without going through a wall.</summary>
+        bool CanSee(Transform car)
+        {
+            if (IndoorsAt(Feet) != null) return false;
+            return !Physics.Linecast(_wasAt, car.position + Vector3.up * 1.7f, out var hit, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(car);
+        }
+
+        Neighborhood.Lot IndoorsAt(Vector3 at) => _street.LotAt(at) is { } lot && lot.House.IsInside(lot.FromStreet(at).ToRules()) ? lot : null;
+
+        /// <summary>Nobody ever said which cell. The house is shut up again by now, so they're not left in there.</summary>
+        void LeftBehind()
+        {
+            _stayed = false;
+            if (!_motor || IndoorsAt(Feet) is not { } lot) return;
+            StandAt(lot.Doorstep);
+            Jolt.Flash(Color.black, 0.5f);
+        }
+
+        bool _cameDark; // they've been somewhere else, behind a dark screen
+        float _inBack; // which way the car was facing
+
+        /// <summary>You turn with the car, and can look anywhere but right behind you.</summary>
+        void RideInBack(float dt)
+        {
+            if (_street.Life.JailCar(_street.Life.RidingIn) is not { } car) return;
+            float ahead = car.eulerAngles.y;
+            if (!float.IsNaN(_inBack)) _yaw += Mathf.DeltaAngle(_inBack, ahead);
+            _inBack = ahead;
+            _yaw = Mathf.Repeat(ahead + Mathf.Clamp(Mathf.DeltaAngle(ahead, _yaw), -Twists, Twists), 360);
+            _pitch = Mathf.Clamp(_pitch, LooksUp, LooksDown);
+            Sounds.Fade(_ride, "wagon_inside", true, dt);
+        }
+
+        /// <summary>After the car's moved this frame, or everything out of the window would shake.</summary>
+        void LateUpdate()
+        {
+            if (!InCopCar || _street.Life.JailCar(_street.Life.RidingIn) is not { } car) return;
+            _rideAt = car.position;
+            _gettingIn = Mathf.Min(1, _gettingIn + Time.deltaTime / PutIn);
+            float k = Mathf.SmoothStep(0, 1, _gettingIn);
+            Eyes.transform.SetPositionAndRotation(Vector3.Lerp(_wasAt, car.TransformPoint(CopCar.Eyes.ToUnity()) + Jolt.Offset, k), Quaternion.Slerp(_wasTurned, Quaternion.Euler(_pitch, _yaw, 0), k));
+        }
+
+        /// <summary>You're there, or the server's lost the car. Either way you're in the cell now, or let go if there isn't one.</summary>
+        void GetOut(OnlineHouse.CellText cell)
+        {
+            (InCopCar, _street.Life.RidingIn) = (false, 0);
+            if (_ride) Destroy(_ride.gameObject);
+            _ride = null;
+            if (cell == null)
+            {
+                StandAt(new Vector3(Jail.WayOut.X, 0.03f, Jail.WayOut.Y));
+                return;
+            }
+            Sounds.PlayFlat("van_door");
+            StandInCell(cell);
+            Arrive();
         }
 
         void GetInWagon()

@@ -35,7 +35,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which seat of the crew van you're in, with somebody else driving: 1 is up front, and 2 and 3 are in the back. 0 isn't in it.</summary>
         public int Seat { get; private set; }
         public bool Riding => Seat > 0;
-        public bool InVan => Driving || Riding;
+        public bool InVan => Driving || Riding || InCopCar;
         public Transform OwnVan => _van;
         public Wish Wants
         {
@@ -249,6 +249,7 @@ namespace WhileYouWereOut.Play
             if (_paper) Destroy(_paper.gameObject);
             if (_drone) Destroy(_drone.gameObject);
             if (_wagon) Destroy(_wagon.gameObject);
+            if (InCopCar && _street && _street.Life) _street.Life.RidingIn = 0;
             EmptyArms();
             if (_yours) _yours.Hush(); // until you're back out here
         }
@@ -604,7 +605,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Where you're standing, or sitting.</summary>
         public Vector3 VanAt => _van.position;
         public float VanYaw => _vanYaw;
-        public Vector3 Feet => _motor ? _motor.transform.position : Riding ? _rideAt : _van.position;
+        public Vector3 Feet => _motor ? _motor.transform.position : Riding || InCopCar ? _rideAt : _van.position;
 
         /// <summary>Fills in where you and your van are, for the other people on the street.</summary>
         public void Describe(Passersby.Spot spot)

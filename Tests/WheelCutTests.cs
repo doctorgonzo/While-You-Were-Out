@@ -49,7 +49,7 @@ public sealed class WheelCutTests
     }
 
     /// <summary>The biggest thing in a model file, which is the body.</summary>
-    static (Vector3[] points, List<int> triangles) Biggest(string model)
+    internal static (Vector3[] points, List<int> triangles) Biggest(string model)
     {
         var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
         while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "Game", "Assets", "Models"))) folder = folder.Parent;

@@ -52,6 +52,7 @@ public sealed class JailRideTests
             Assert.That(Vector2.Distance(ride.At(0).at, start), Is.LessThan(40), $"{start}");
             Assert.That(Vector2.Distance(ride.At(ride.Takes).at, Jail.DoorOut), Is.LessThan(25), $"{start}");
             Assert.That(ride.At(ride.Takes).speed, Is.Zero);
+            Assert.That(ride.At(JailRide.Loads).at, Is.EqualTo(ride.At(0).at), "it waits for them to get in");
             var was = ride.At(0);
             for (float s = 0.05f; s < ride.Over; s += 0.05f)
             {
@@ -121,6 +122,9 @@ public sealed class JailRideTests
             Assert.That((them.Value.GetProperty("how").GetString(), them.Value.GetProperty("taken").GetInt32(), them.Value.GetProperty("driver").GetInt32()), Is.EqualTo(("ride", id, 0)));
             Assert.That((car.Value.GetProperty("id").GetInt32(), car.Value.GetProperty("after").GetInt32(), car.Value.GetProperty("siren").GetBoolean()), Is.EqualTo((id, key, true)));
             Assert.That(Vector2.Distance(OnRoad(them.Value), OnMap(car.Value)), Is.LessThan(12), "that far is what it drives between one and the other");
+            // The friend's game works out the drive for itself.
+            var drawn = new JailRide(new(car.Value.GetProperty("fromX").GetSingle(), car.Value.GetProperty("fromZ").GetSingle())).At(car.Value.GetProperty("so").GetSingle());
+            Assert.That(Vector2.Distance(drawn.at, OnMap(car.Value)), Is.LessThan(0.3f), "and it's the same one");
             beside = OnMap(car.Value) + new Vector2(4, 0);
             looks++;
         }
@@ -191,5 +195,97 @@ public sealed class JailRideTests
         Assert.That(Ride(friend), Is.EqualTo(Ride(boss)));
         Assert.That(Ride(other), Is.Not.EqualTo(Ride(boss)));
         Assert.That(Car(Here(boss, Near)), Is.Not.Null, "one car, not two");
+    }
+
+    [Test]
+    public void TheClockIsSmoothHoweverTheNewsComes()
+    {
+        var luck = new Random(5);
+        var clock = new RideClock(0);
+        float real = 0, next = 0;
+        for (int frame = 0; frame < 60 * 40; frame++)
+        {
+            const float dt = 1 / 60f;
+            real += dt;
+            if (real > next)
+            {
+                clock.Hear(real - (float)luck.NextDouble() * 0.1f); // it takes a moment to get here, and never the same one
+                next = real + 0.1f + (float)luck.NextDouble() * 0.2f;
+            }
+            float was = clock.Now;
+            clock.Run(dt);
+            Assert.That((clock.Now - was) / dt, Is.InRange(0.84f, 1.16f), $"at {real:0.00}");
+            Assert.That(clock.Now, Is.EqualTo(real).Within(0.3f));
+        }
+        clock.Hear(real + 0.6f);
+        for (int frame = 0; frame < 60 * 5; frame++) clock.Run(1 / 60f);
+        Assert.That(clock.Now, Is.EqualTo(real + 5.6f).Within(0.15f), "a little is made up");
+        clock.Hear(20);
+        clock.Run(0.1f);
+        Assert.That(clock.Now, Is.EqualTo(20.1f).Within(0.01f), "and a lot is put right at once");
+    }
+
+    [Test]
+    public void EverybodyInTheBackHasASeatOfTheirOwn()
+    {
+        int[] keys = [40, 7, 19];
+        Assert.That(keys.Select(k => CopCar.SeatOf(keys, k, false)), Is.EqualTo(new[] { 2, 0, 1 }));
+        Assert.That(keys.Select(k => CopCar.SeatOf(keys, k, true)), Is.EqualTo(new[] { 3, 1, 2 }), "the first one's yours");
+        Assert.That(CopCar.SeatOf([1, 2, 3, 4, 5], 5, false), Is.EqualTo(-1), "and nobody sits on the driver");
+    }
+
+    /// <summary>With the real model. If that's ever changed, this says whether the inside still fits.</summary>
+    [Test]
+    public void YouCanSeeOutOfThePoliceCarAndIntoIt()
+    {
+        var (points, triangles) = WheelCutTests.Biggest("police_car");
+        float removed = 0;
+        for (int i = 0; i < triangles.Count; i += 3)
+        {
+            Vector3 a = points[triangles[i]], b = points[triangles[i + 1]], c = points[triangles[i + 2]];
+            if (!CopCar.IsSide(a, b, c)) continue;
+            if (new[] { a, b, c }.All(p => p.Y > 0.35f && p.Y < CopCar.Sill - 0.01f && Math.Abs(p.Z) < 1.25f)) continue; // the doors have backs of their own
+            if (new[] { a, b, c }.All(p => p.Y > CopCar.Sill - 0.01f && p.Y < CopCar.Lintel + 0.01f)) continue; // and so do the windows
+            removed += Vector3.Cross(b - a, c - a).Length() / 2;
+        }
+        float panels = CopCar.Panels().Sum(p => (p.Front - p.Back) * (p.HighBack - p.LowBack + p.HighFront - p.LowFront) / 2), windows = CopCar.Windows.Sum(w => (w.Y - w.X) * (CopCar.Lintel - CopCar.Sill));
+        Assert.That(removed, Is.EqualTo(2 * (panels + windows)).Within(0.03f), "what's put in isn't what came out");
+        foreach (var window in CopCar.Windows)
+            Assert.That(points.Count(p => Math.Abs(Math.Abs(p.X) - CopCar.Side) < 0.01f && (Math.Abs(p.Z - window.X) < 0.01f || Math.Abs(p.Z - window.Y) < 0.01f) && Math.Abs(p.Y - CopCar.Sill) < 0.01f), Is.GreaterThanOrEqualTo(4), "a hole where there's no window");
+        foreach (var p in CopCar.Panels())
+        {
+            Assert.That(p.HighBack, Is.GreaterThan(p.LowBack));
+            Assert.That(p.HighFront, Is.GreaterThan(p.LowFront));
+        }
+        Assert.That(CopCar.Panels().Sum(p => p.Front - p.Back), Is.EqualTo(4.7f + 0.66f + 0.7f).Within(0.001f), "all of it, and twice at a window");
+
+        bool Clear(Vector3 from, Vector3 to) => !CopCar.Inside.Any(b => Hits(from, to - from, b));
+        var eyes = CopCar.Eyes;
+        Assert.That(CopCar.Inside.Any(b => Vector3.Abs(eyes - b.Middle) is var off && off.X < b.Size.X / 2 + 0.1f && off.Y < b.Size.Y / 2 + 0.1f && off.Z < b.Size.Z / 2 + 0.1f), Is.False, "their eyes are in something");
+        Assert.That(Clear(eyes, new(8, 1, -0.5f)), "the window next to them");
+        Assert.That(Clear(eyes, new(-8, 1, -0.5f)), "the one across from them");
+        Assert.That(Clear(eyes, new(0.25f, 1.35f, -8)), "the back window");
+        Assert.That(Enumerable.Range(0, 40).Count(i => Clear(eyes, new(-4 + i * 0.2f, 1.2f, 9))), Is.GreaterThan(15), "up ahead, between the bars");
+        foreach (int side in new[] { 0, 1 })
+            Assert.That(Clear(new(CopCar.Seats[side].X > 0 ? 5 : -5, 1.6f, -0.6f), CopCar.Seats[side] + new Vector3(0, 0.85f, -0.05f)), "from the sidewalk");
+        // Somebody sitting is about 1.16 m from the floor to the top of their head.
+        foreach (var seat in CopCar.Seats) Assert.That(seat.Y + 1.16f * CopCar.Fits, Is.LessThan(1.336f), "through the roof");
+    }
+
+    static bool Hits(Vector3 from, Vector3 way, CopCar.Block block)
+    {
+        float enter = 0, leave = 1;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float low = block.Middle[axis] - block.Size[axis] / 2, high = block.Middle[axis] + block.Size[axis] / 2;
+            if (Math.Abs(way[axis]) < 1e-6f)
+            {
+                if (from[axis] < low || from[axis] > high) return false;
+                continue;
+            }
+            float a = (low - from[axis]) / way[axis], b = (high - from[axis]) / way[axis];
+            (enter, leave) = (Math.Max(enter, Math.Min(a, b)), Math.Min(leave, Math.Max(a, b)));
+        }
+        return enter < leave;
     }
 }

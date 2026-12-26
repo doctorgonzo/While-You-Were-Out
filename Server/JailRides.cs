@@ -66,7 +66,7 @@ public sealed partial class Lockup
             return [.. _rides.DistinctBy(r => r.ride.Id).Select(r =>
             {
                 var (at, yaw, speed) = r.ride.Car.At(r.ride.Now);
-                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem);
+                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem) { From = r.ride.From, So = r.ride.Now };
             })];
         }
     }
