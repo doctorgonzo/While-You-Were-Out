@@ -230,7 +230,7 @@ public sealed class LaundryTests
         int cart = -1;
         for (began.Restart(); cart < 0; Thread.Sleep(100))
         {
-            Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(60), "never got in");
+            Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(LaundryRun.Every + 10), "never got in"); // all the way around, if the truck's only just come
             var now = Part(Here(boss, end), "station").Value;
             float into = LaundryRun.Now(DateTime.UtcNow).into;
             int last = now.GetProperty("last").GetInt32(), next = now.GetProperty("next").GetInt32(), home = LaundryRun.Home(into, last, next);
