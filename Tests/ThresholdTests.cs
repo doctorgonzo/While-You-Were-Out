@@ -86,8 +86,26 @@ public sealed class ThresholdTests
             foreach (string line in File.ReadLines(file))
             {
                 if (Regex.Match(line, @"^        (?:\w+ )*?async [\w.<>]+ (\w+)\(") is { Success: true } begins) method = begins.Groups[1].Value;
-                if (Regex.IsMatch(line, @"\b(Walker|Player) [!=]= (walker|outside|you)\b") && method != "BeginVisiting") found.Add($"{Path.GetFileName(file)}, {method}: {line.Trim()}");
+                if (Regex.IsMatch(line, @"\b(Walker|Player) [!=]= (walker|outside|you)\b")) found.Add($"{Path.GetFileName(file)}, {method}: {line.Trim()}");
             }
+        }
+        Assert.That(found, Is.Empty);
+    }
+
+    /// <summary>You outlive every door now, so whatever's hung straight on you stays there for good. (docs/plan-one-body.md, step 3c)</summary>
+    [Test]
+    public void ADoorOnlyChangesWhatYouCanDo()
+    {
+        var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "Game", "Assets", "WhileYouWereOut", "Play"))) folder = folder.Parent;
+        var found = new List<string>();
+        foreach (string file in Directory.GetFiles(Path.Combine(folder!.FullName, "Game", "Assets", "WhileYouWereOut", "Play"), "*.cs"))
+        {
+            string code = File.ReadAllText(file);
+            bool part = Regex.IsMatch(code, @"class (StreetPlayer|RobberPlayer)\b");
+            foreach (string line in code.Split('\n'))
+                if (Regex.IsMatch(line, @"Destroy\((Walker|Player|walker|player)\.gameObject\)")
+                    || part && Regex.IsMatch(line, @"(Loop\([^,]+, |new VanRadio\()(Eyes\.)?transform\b|SetParent\((Eyes|You)\.transform\b")) found.Add($"{Path.GetFileName(file)}: {line.Trim()}");
         }
         Assert.That(found, Is.Empty);
     }

@@ -136,7 +136,16 @@ public abstract class Part
 
 ## 3c. Doors are only doors
 
-**Started** (2026-12-25, branch `doors`). In: `_crossing` and `Moved`, `Threshold` (which side of a door you're on) with `Neighborhood.InsideOf`, and their tests. Nothing uses `InsideOf` yet. Waiting for the one `You` from 3b: `GoThrough`, `Become`, the three ways out, leaving the house up behind you, and `BeginVisiting`'s checks. Not run in Unity.
+**Written** (2026-12-25, branch `doors`). It compiles, and nothing has run in Unity. What came out differently from below:
+
+- **A door swaps the part, and not the body.** `You.Become<T>()` takes the old part off and puts the new one on. There's one `You` for as long as there's a street, and you're only put somewhere if you aren't within 0.3 m of it already.
+- **A part is made anew each time.** Whatever it hangs on you goes on `OnBody` or `OnHead`, or through `Bring`, and goes when it does. That's also why `if (!this)` still works after a wait in `StreetPlayer`.
+- **Hands belong to the part,** so nobody had to pick between the two ways of lining them up. They still change at a door.
+- **The three ways out are still three functions.** They keep their own books, and none of them rebuilds you.
+- **The house is still swapped behind you.** The old one stays up until the outside one's ready.
+- **The headlamp stays the way it was,** both ways. It used to go out when you left your own house.
+- **A phone call at home or on a job ends if the job or visit does.** You can't walk in or out on one yet.
+- **You still press a key to go in, and `InsideOf` isn't used yet.** Walking in needs 3d's door, which knows when the house is ready.
 
 ```csharp
 // Prototype, and the only way in or out of anywhere

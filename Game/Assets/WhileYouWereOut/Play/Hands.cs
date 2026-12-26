@@ -97,6 +97,19 @@ namespace WhileYouWereOut.Play
             foreach (var part in of.GetComponentsInChildren<Renderer>(true)) part.shadowCastingMode = ShadowCastingMode.Off;
         }
 
+        /// <summary>Whose sleeves they are.</summary>
+        public void Wear(string skin)
+        {
+            Skins.Dress(gameObject, skin);
+            Skins.Dress(_carrying.gameObject, skin);
+        }
+
+        /// <summary>The ones for both arms are on your body and not with the others, so they go too.</summary>
+        void OnDestroy()
+        {
+            if (_carrying) Destroy(_carrying.gameObject);
+        }
+
         // What's in the right one
 
         /// <summary>One of the tools, whether it's in your hand or not.</summary>

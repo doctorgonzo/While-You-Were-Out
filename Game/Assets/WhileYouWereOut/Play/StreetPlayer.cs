@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Play
 
 
         Hands _hands;
-        Hands MyHands => _hands ? _hands : _hands = Hands.ForStreet(Eyes.transform, transform);
+        Hands MyHands => _hands ? _hands : _hands = Hands.ForStreet(OnHead, OnBody);
         bool _canOut;
         float _noWall, _scrubbed, _nextRub;
         long _scrubbing;
@@ -227,6 +227,12 @@ namespace WhileYouWereOut.Play
         public string Looking { get; private set; }
         public string LookingDetail { get; private set; }
         bool _unloading, _held;
+
+        public override void Leave()
+        {
+            if (Phone) Destroy(Phone.gameObject); // it's looking through your eyes
+            base.Leave();
+        }
 
         void OnDestroy()
         {
@@ -433,22 +439,20 @@ namespace WhileYouWereOut.Play
         public Pose Parked => _yours.At;
 
         /// <summary>Starts in the van outside somebody's house, or at a spot on foot, which is beside your own front door if nothing else.</summary>
-        public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
+        public static StreetPlayer Open(You you, Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
         {
-            var you = You.Create(Vector3.zero);
-            you.Motor.Sit();
-            var player = you.gameObject.AddComponent<StreetPlayer>();
-            (player._street, player.You) = (street, you);
+            var player = you.Become<StreetPlayer>();
+            player._street = street;
             player.Setup(drivingFrom, at, van);
             return player;
         }
 
         void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
-            _idle = Sounds.FlatLoop("van_idle", transform);
-            _engine = Sounds.FlatLoop("van_drive", transform);
-            _hum = Sounds.FlatLoop("storage_inside", transform);
-            _radio = new VanRadio(transform, true);
+            _idle = Sounds.FlatLoop("van_idle", OnBody);
+            _engine = Sounds.FlatLoop("van_drive", OnBody);
+            _hum = Sounds.FlatLoop("storage_inside", OnBody);
+            _radio = new VanRadio(OnBody, true);
             _station = Stations.Last;
 
             var parked = drivingFrom ?? _street.Mine;
@@ -463,12 +467,15 @@ namespace WhileYouWereOut.Play
             _yours = _street.ParkVan(left);
             if (drivingFrom != null)
             {
+                You.Motor.Sit();
+                LightOn = false;
                 Driving = _yours.LightsOn = true;
             }
             else
             {
                 var stand = at ?? new Pose { At = parked.Doorstep, Yaw = parked.Yaw + 180 };
-                StandAt(stand.At);
+                if (You.IsAt(stand.At)) You.Motor.LetGo(); // out of a door on their own two feet, and still going
+                else StandAt(stand.At);
                 (_yaw, _pitch) = (stand.Yaw, stand.Pitch);
             }
         }
@@ -706,7 +713,7 @@ namespace WhileYouWereOut.Play
             else if (Flying) Fly(input, dt);
             else Walk(input, dt);
             float rain = InVan || InUnit || Rain.IsCovered ? 0 : Rain.Now;
-            if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
+            if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Bring(Eyes.gameObject.AddComponent<WetLens>());
             if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt, rain);
         }
 
@@ -798,7 +805,7 @@ namespace WhileYouWereOut.Play
             if (!_flash)
             {
                 _flash = new GameObject("Flash").AddComponent<Light>();
-                _flash.transform.SetParent(Eyes.transform, false);
+                _flash.transform.SetParent(OnHead, false);
                 (_flash.type, _flash.spotAngle, _flash.range, _flash.intensity) = (LightType.Spot, 70, 18, 45);
             }
             Flashed = Dark && FlashOn;

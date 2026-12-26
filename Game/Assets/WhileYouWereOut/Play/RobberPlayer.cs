@@ -197,7 +197,7 @@ namespace WhileYouWereOut.Play
             if (!_nightEyes)
             {
                 _nightEyes = new GameObject("Night eyes").AddComponent<Light>();
-                _nightEyes.transform.SetParent(Eyes.transform, false);
+                _nightEyes.transform.SetParent(OnHead, false);
                 (_nightEyes.type, _nightEyes.range, _nightEyes.color, _nightEyes.shadows) = (LightType.Point, 9, new Color(0.75f, 0.9f, 0.8f), LightShadows.None);
             }
             // It comes up over a second, and fades for the last few.
@@ -271,13 +271,19 @@ namespace WhileYouWereOut.Play
         /// <summary>Something to know about what you're looking at, with nothing to press.</summary>
         public string Note { get; private set; }
 
-        public static RobberPlayer Create(BreakIn breakIn, HouseFrame frame, string skin = Skins.Burglar)
+        /// <summary>Walking in, they're left where they are, and going the way they were. Otherwise they start where the house says.</summary>
+        public static RobberPlayer Create(You you, BreakIn breakIn, HouseFrame frame, string skin = Skins.Burglar, bool walksIn = false)
         {
-            var you = You.Create(frame.InWorld(breakIn.House.Start));
-            var player = you.gameObject.AddComponent<RobberPlayer>();
-            (player._breakIn, player.Frame, player.You, you.Yaw) = (breakIn, frame, you, frame.WorldYaw(0));
+            var player = you.Become<RobberPlayer>();
+            (player._breakIn, player.Frame) = (breakIn, frame);
+            if (walksIn && you.Motor.IsStanding) you.Motor.LetGo();
+            else
+            {
+                you.Stand(frame.InWorld(breakIn.House.Start));
+                (you.Yaw, you.Light.On) = (frame.WorldYaw(0), false);
+            }
             player.BuildView();
-            player._self = MirrorSelf.Of(player, breakIn);
+            player._self = player.Bring(MirrorSelf.Of(player, breakIn));
             player.Wear(skin);
             return player;
         }
@@ -285,7 +291,7 @@ namespace WhileYouWereOut.Play
         /// <summary>All you ever see of it is your sleeves, unless there's a mirror.</summary>
         public void Wear(string skin)
         {
-            Skins.Dress(gameObject, skin);
+            _hands.Wear(skin);
             _self.Skin = skin;
         }
         MirrorSelf _self;
@@ -302,14 +308,14 @@ namespace WhileYouWereOut.Play
         {
             Eyes.farClipPlane = 70;
             Eyes.backgroundColor = new Color(0.02f, 0.03f, 0.06f);
-            _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
-            _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
-            _torchLoop = Sounds.Loop("torch_cutting", Eyes.transform, Vector3.forward);
-            _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
+            _wheel = Sounds.Loop("vault_wheel", OnHead, Vector3.forward);
+            _saw = Sounds.Loop("saw_cutting", OnHead, Vector3.forward);
+            _torchLoop = Sounds.Loop("torch_cutting", OnHead, Vector3.forward);
+            _picks = Sounds.Loop("lock_picking", OnHead, Vector3.forward);
             if (_breakIn.House.Business is { } shop) _indoorsIs = shop.Inside(_breakIn.HasClerk || _breakIn.StartHour is float hour && shop.IsOpenAt(hour));
-            _indoors = Sounds.FlatLoop(_indoorsIs, transform);
+            _indoors = Sounds.FlatLoop(_indoorsIs, OnBody);
 
-            _hands = Hands.ForJob(Eyes.transform, transform);
+            _hands = Hands.ForJob(OnHead, OnBody);
             _hands.Up = !_breakIn.Proving; // the owner goes in with no tools
             AnimateHands(0);
         }
@@ -1278,7 +1284,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Carries on from the street with the same step: where they stood, what they were looking at, and a hand out to whatever they'd gone to use.</summary>
         public void CarryOn(Vector3 at, float yaw, float pitch, bool light, bool reaching)
         {
-            PutBack(at);
+            if (!You.IsAt(at)) PutBack(at); // they're there already, and maybe still walking
             Face(yaw, pitch);
             _breakIn.States[_breakIn.Me.Id].Position = Frame.InHouse(at);
             _breakIn.States[_breakIn.Me.Id].Yaw = Frame.HouseYaw(Yaw);
