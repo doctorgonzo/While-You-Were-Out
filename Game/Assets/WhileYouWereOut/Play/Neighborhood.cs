@@ -142,6 +142,15 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The storage lot with your unit in it. Every square has one.</summary>
         public StorageYard Storage { get; private set; }
+
+        /// <summary>Yours, wherever it's parked. Null until you've been out here.</summary>
+        public YourVan Van { get; private set; }
+        public YourVan ParkVan(StreetPlayer.Pose at)
+        {
+            if (Van) Van.Park(at);
+            else Van = YourVan.Create(this, at);
+            return Van;
+        }
         StorageYard[] _yards;
         public IReadOnlyList<StorageYard> Yards => _yards;
 

@@ -18,7 +18,6 @@ namespace WhileYouWereOut.Play
         bool IsLoaded => InArms != null && Catalog.Find(InArms).Size == LootSize.Big;
 
         GameObject _armful;
-        Transform _armHands;
         int _whichLoad;
         float _choosingUntil; // the wheel's for picking something out, and not for the can
 
@@ -95,8 +94,6 @@ namespace WhileYouWereOut.Play
             if (Catalog.Find(id) is not { IsLoot: true } kind) return;
             (InArms, _canOut) = (id, false);
             _armful = HouseView.Ghost(kind.Model);
-            _armHands = RobberPlayer.Hand(IsLoaded ? "hands_carry" : "hand_left", transform);
-            foreach (var part in _armHands.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Sounds.PlayFlat("take");
             HoldArmful();
         }
@@ -104,8 +101,8 @@ namespace WhileYouWereOut.Play
         void EmptyArms()
         {
             if (_armful) Destroy(_armful);
-            if (_armHands) Destroy(_armHands.gameObject);
-            (InArms, _armful, _armHands) = (null, null, null);
+            if (_hands) _hands.PutDown();
+            (InArms, _armful) = (null, null);
         }
 
         /// <summary>It's gone from the van, or they have.</summary>
@@ -123,10 +120,10 @@ namespace WhileYouWereOut.Play
             float tall = Catalog.Find(InArms).Box.Y;
             var held = InHands(IsLoaded);
             // Down by your side is under the bottom of the screen, so for your own eyes a small thing's held up in front of you.
-            if (!IsLoaded) held = new Vector3(-0.2f, (_motor.Crouched ? 0.95f : BreakIn.EyeHeight) - 0.26f - tall, 0.65f);
+            if (!IsLoaded) held = new Vector3(-0.2f, You.EyeHeight - 0.26f - tall, 0.65f);
             var at = _motor.transform.position + turn * held;
             if (_armful) _armful.transform.SetPositionAndRotation(at, turn);
-            _armHands.SetPositionAndRotation(at + Vector3.up * (IsLoaded ? tall / 2 : tall), turn);
+            MyHands.Carry(at, tall, IsLoaded, turn);
         }
 
         /// <summary>Where something's held, from their feet: the same as on a job.</summary>

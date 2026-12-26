@@ -212,7 +212,7 @@ namespace WhileYouWereOut.Play
             BreakIn = lot.Job;
             BreakIn.StartHour = FirstNight.Hour;
             View = lot.View;
-            View.ParkVan(Skins.Van);
+            ParkVan();
             BeginPlaying();
             BreakIn.Tools.Clear(); // a crowbar's plenty
             _cased = false;
@@ -545,7 +545,6 @@ namespace WhileYouWereOut.Play
             _atHome.Tell = text => Notify(text);
             if (_home != null && _visit == null) Company.Open(Street, _home, BreakIn, Player, built, _atHome.transform); // for when the crew come round
             _atHome.Arranging.Done = KeepArrangement;
-            StreetPlayer.MakeVan(StreetPlayer.Yours, _atHome.transform, out _, Skins.Van).SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
             if (Passersby) Passersby.Resident = _atHome;
             _help = 8;
             Physics.SyncTransforms();
@@ -1459,9 +1458,7 @@ namespace WhileYouWereOut.Play
         void LookAround(StreetPlayer.Pose van)
         {
             (_parked, _help) = (van, 0);
-            if (_shopVan) Destroy(_shopVan.gameObject);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            Street.ParkVan(van);
             if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
             Physics.SyncTransforms();
             _lastAt = Player.transform.position;
@@ -1526,14 +1523,18 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Me.OnFoot)
             {
                 // The server's put it where a van goes on a job, too.
-                if (_shopVan) Destroy(_shopVan.gameObject);
                 _parked = null;
                 ParkVan();
             }
             ArmPlayer();
         }
 
-        void ParkVan() => View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+        /// <summary>Outside the house you're robbing, with its doors open, and nowhere else.</summary>
+        void ParkVan()
+        {
+            if (Street && Street.Van) Street.Van.PutAway();
+            View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+        }
 
         /// <summary>What you can only do on a job.</summary>
         void ArmPlayer()
@@ -1562,7 +1563,7 @@ namespace WhileYouWereOut.Play
         {
             if (Walker) Walker.PutVan(to, crews);
             else _parked = to;
-            if (_shopVan) _shopVan.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
+            if (!Walker && Street && Street.Van && Street.Van.gameObject.activeSelf) Street.ParkVan(to);
             if (_atHome) _atHome.PutVan(to);
             if (_guest) _guest.PutVan(to);
         }
@@ -1656,7 +1657,6 @@ namespace WhileYouWereOut.Play
         // Walking into a shop that's open, to buy something
 
         bool _shopping, _shopIn;
-        Transform _shopVan; // yours, wherever you left it, while you're in there
         StoreCounter _counter;
 
         /// <summary>In the front door like anybody else, offline, where there's nobody else. (Issue 17, and 27 and 28)</summary>
@@ -1733,9 +1733,7 @@ namespace WhileYouWereOut.Play
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = at });
             (_parked, _help) = (van, 0);
             if (Passersby) Passersby.Shopper = null;
-            if (_shopVan) Destroy(_shopVan.gameObject);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            Street.ParkVan(van);
             _guest = Company.Open(Street, _home, BreakIn, Player, built, Street.transform, van);
             if (Passersby) Passersby.Guest = _guest;
             Physics.SyncTransforms();
@@ -1934,7 +1932,6 @@ namespace WhileYouWereOut.Play
             }
             if (Passersby) Passersby.Shopper = null;
             (_shopping, _robbing) = (false, null);
-            Destroy(_shopVan.gameObject); // you've got the real one back
             StopFollowing();
             Destroy(Player.gameObject);
             if (Surveillance) Destroy(Surveillance.gameObject);
@@ -1992,7 +1989,6 @@ namespace WhileYouWereOut.Play
             _shopping = false;
             if (_guest) SayGoodbye();
             if (_minding) SayMinding(_minding = false);
-            if (_shopVan) Destroy(_shopVan.gameObject);
             if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             if (gotAway && BreakIn.StolenValue > 0)

@@ -136,8 +136,7 @@ namespace WhileYouWereOut.Play
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
             (_canOut, Aiming) = (false, false);
-            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            You.Turn(input.Turn);
             float goes = input.Move.Direction.y;
             // Once they're at the top, there's only one way left.
             _rope += _rope >= Breakout.ClimbUp - 1.2f ? dt : goes * dt * (goes < 0 ? 2 : 1);
