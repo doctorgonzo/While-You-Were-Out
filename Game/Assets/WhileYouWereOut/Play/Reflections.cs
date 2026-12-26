@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Play
         static readonly int Around = Shader.PropertyToID("_AroundYou"), IsUp = Shader.PropertyToID("_AroundYouIsUp");
         static readonly List<Renderer> Hands = new List<Renderer>();
         static Reflections _only;
-        static Material _windshield, _window, _painted;
+        static Material _windshield, _clear, _window, _painted;
         static readonly Dictionary<Mesh, Mesh> Split = new Dictionary<Mesh, Mesh>();
 
         const float Moved = 0.5f; // far enough for it to look different
@@ -29,6 +29,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Darker, and shinier, than a window. Null if the shader's missing.</summary>
         public static Material Windshield(Material glass) => _windshield ? _windshield : _windshield = Make("windshield", glass, new Color(0.45f, 0.52f, 0.6f, 0.5f), 0.32f);
+
+        /// <summary>For a car with people in it who are meant to be seen: a quarter of a windshield's shine, and a lot less of a tint.</summary>
+        public static Material Clear(Material glass) => _clear ? _clear : _clear = Make("clear glass", glass, new Color(0.6f, 0.68f, 0.75f, 0.15f), 0.08f);
 
         /// <summary>For the windows of a house or a shop.</summary>
         public static Material Window(Material glass, Color tint) => _window ? _window : _window = Make("window", glass, tint, 0.2f);

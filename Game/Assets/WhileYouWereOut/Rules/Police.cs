@@ -51,6 +51,36 @@ namespace WhileYouWereOut.Rules
             return new Vector3(at.X, van.Y, at.Y);
         }
 
+        /// <summary>
+        /// Where their car is this long after it set off again, measured like Coming. It backs up from behind the van first, pulls out around it,
+        /// and carries on the way it was going. With two of them, the one behind has to go first.
+        /// </summary>
+        public static Vector3 Leaving(int lot, Vector3 van, float time, bool otherWay, out float yaw, float behind = 0)
+        {
+            float back = otherWay ? 0 : BacksUp, backing = otherWay ? 0 : 3, on = Math.Max(0, time - backing);
+            const float top = 9, getsGoing = 2;
+            float went = on < top / getsGoing ? getsGoing * on * on / 2 : top * on - top * top / getsGoing / 2;
+            float u = time < backing ? Math.Max(0, time) / backing : 1, gone = went - back * u * u * (3 - 2 * u);
+            var spot = van + new Vector3(StopsShort, 0, 0);
+            yaw = otherWay ? 90 : 270;
+            if (lot < 0) return spot + new Vector3((otherWay ? gone : -gone) + behind, 0, 0);
+            var stop = Road.OutOfLot(lot, spot.X, spot.Z);
+            var (along, side) = Road.From(stop.X, stop.Y);
+            int from = lot % 2 == 0 != otherWay ? 1 : -1;
+            along += from * (behind - gone);
+            float pulls = otherWay ? 10 : 7, k = Math.Clamp(went / pulls, 0, 1);
+            var map = Road.At(along, side + (from - side) * k * k * k * (k * (6 * k - 15) + 10));
+            var at = Road.InLot(lot, map.X, map.Y);
+            float steers = MathF.Atan((from - side) * 30 * k * k * (1 - k) * (1 - k) / pulls) * from * 180 / MathF.PI;
+            yaw = (Road.Turned(along, from > 0 ? 270 : 90) - Road.Lot(lot).yaw + steers + 720) % 360;
+            return new Vector3(at.X, van.Y, at.Y);
+        }
+
+        const float BacksUp = 5; // meters
+
+        /// <summary>How long the first car waits for the second to back up and get past it.</summary>
+        public const float AfterTheSecond = 7;
+
         /// <summary>How far behind the van they stop.</summary>
         public const float StopsShort = 6.5f;
 

@@ -19,6 +19,9 @@ public sealed partial class Lockup
         public double Left;
         public Ride? Ride; // on the way there. Until it's over, they aren't in the cell
         public bool IsRiding => Ride is { HasThem: true };
+        public Walk? Walk; // and from the car to it
+        public bool Walks; // there's one to come, once the ride's over
+        public bool IsComing => IsRiding || Walk is { HasThem: true } || Walks && Ride?.Now < Ride?.Car.Takes + QuitAfter.TotalSeconds;
         public DateTime Heard = DateTime.UtcNow, Saved = DateTime.UtcNow;
 
         // Getting out without paying. None of it's written down, so after a restart they're back in there with the lock as it was.
@@ -65,7 +68,8 @@ public sealed partial class Lockup
     public Lockup(Database database, Accounts accounts, Money money, Walkers walkers, Crews crews, Walls walls, Evidence evidence, Laundry laundry, IConfiguration settings)
     {
         (_database, _accounts, _money, _walkers, _crews, _walls, _laundry) = (database, accounts, money, walkers, crews, walls, laundry);
-        _ridesOn = settings["jailRide"] == "true";
+        (_ridesOn, _walksOn) = (settings["jailRide"] == "true", settings["jailWalk"] == "true");
+        walkers.WalksNear = WalksNear;
         walkers.Rides = RidesNow;
         walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : 0;
         database.Run("""
@@ -81,13 +85,13 @@ public sealed partial class Lockup
         });
         money.Arrest = Arrest;
         walkers.CellOf = Step;
-        walkers.IsLockedUp = account => _in.TryGetValue(account, out var p) && (p.Opened == null || !p.Stepped);
+        walkers.IsLockedUp = account => IsWalkedOut(account) || _in.TryGetValue(account, out var p) && (p.Opened == null || !p.Stepped);
         evidence.MatesIn = MatesIn;
-        walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null && !p.IsRiding;
+        walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null && !p.IsComing;
         _evidence = evidence;
         evidence.CellsOpen = () => evidence.AllOpen ? (1 << Jail.Cells) - 1 : _in.IsEmpty ? 0 : _in.Values.Where(p => p.Opened != null && !p.Outside && !p.Vent).Aggregate(0, (all, p) => all | 1 << p.Cell);
         evidence.Breakouts = () => _in.IsEmpty ? (0, evidence.AllOpen) : (_in.Values.Where(p => p.Vent || p.Dug >= Vents.Takes(p.Cell)).Aggregate(0, (all, p) => all | 1 << p.Cell), evidence.AllOpen || _in.Any(i => i.Value is { Opened: not null, Stepped: true, Clean: false } && IsMissed(i.Key, i.Value) && walkers.HidingIn(i.Key) is not { Truck: true }));
-        walkers.Dressed = (account, own) => !_in.TryGetValue(account, out var p) || p.Clean || p.IsRiding ? own : p.Uniform ? Outfits.Stolen(own) : Outfits.Inmate(own);
+        walkers.Dressed = (account, own) => !_in.TryGetValue(account, out var p) || p.Clean || p.IsComing ? own : p.Uniform ? Outfits.Stolen(own) : Outfits.Inmate(own);
         walls.IsDisguised = account => _in.TryGetValue(account, out var p) && p.IsDisguised;
         evidence.TakeRope = TakeRope;
         evidence.EverybodyOut = EverybodyOut;
@@ -109,7 +113,11 @@ public sealed partial class Lockup
     public bool IsIn(long account) => _in.ContainsKey(account);
 
     /// <summary>Their account's gone, and the cell's empty.</summary>
-    public void Forget(long account) => _in.TryRemove(account, out _);
+    public void Forget(long account)
+    {
+        _in.TryRemove(account, out _);
+        _goingOut.TryRemove(account, out _);
+    }
 
     /// <summary>Takes them in. Called with the money held, by whatever's just busted them. Somebody who's in already owes both.</summary>
     void Arrest(long account, int fine, bool first)
@@ -123,11 +131,13 @@ public sealed partial class Lockup
             int spot = was?.Spot ?? Enumerable.Range(0, 100).First(s => !_in.Values.Any(p => p.Cell == cell && p.Spot == s));
             var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? Jail.FirstSentence : Jail.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
             now.Ride = was == null ? TakeAway(account) : was.Ride;
+            (now.Walk, now.Walks) = was == null ? (now.Ride == null ? WalkFromHere(account, cell, spot) : null, _walksOn && now.Ride != null) : (was.Walk, was.Walks);
+            _goingOut.TryRemove(account, out _);
             _in[account] = now;
             if (now is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
             Save(account, now);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(IsRiding(account) ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(_in[account].IsComing ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
     }
 
     void Save(long account, Prisoner p)
@@ -140,7 +150,7 @@ public sealed partial class Lockup
     /// <summary>Their game's just been heard from. Lets them out once their time's up. Null if they aren't in, or aren't any more.</summary>
     Walkers.Locked? Step(long account, Walkers.Spot given)
     {
-        if (!_in.TryGetValue(account, out var p)) return null;
+        if (!_in.TryGetValue(account, out var p)) return WalkedOut(account);
         if (p.IsRiding) _crews.GetOut(account); // out of the van, and into the back of the car
         bool save, bring, over;
         double left;
@@ -149,6 +159,7 @@ public sealed partial class Lockup
         {
             var now = DateTime.UtcNow;
             if (OnTheWay(p, now) is { } riding) return riding;
+            if (WalkedIn(account, p, now) is { } walking) return walking;
             double dt = Math.Clamp((now - p.Heard).TotalSeconds, 0, MostAtOnce);
             // Closing the game halfway out is no way out.
             bool quit = now - p.Heard > QuitAfter;
@@ -184,8 +195,8 @@ public sealed partial class Lockup
         save |= caught;
         if (over)
         {
-            LetGo(account, p, Jail.AfterWaiting(p.Fine, p.First));
-            return null;
+            WalkOut(account, p, Jail.AfterWaiting(p.Fine, p.First));
+            return WalkedOut(account);
         }
         if (bring)
         {
@@ -271,7 +282,7 @@ public sealed partial class Lockup
         foreach (var (_, p) in _in)
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind || p.IsRiding || p.Cell == Jail.Solitary) continue;
+                if (p.Opened != null || p.IsBehind || p.IsComing || p.Cell == Jail.Solitary) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(by));
                 freed++;
@@ -349,6 +360,7 @@ public sealed partial class Lockup
             int tries = Math.Max(0, was.Tries - 1), cell = tries == 0 ? Jail.Solitary : was.Cell;
             var now = new Prisoner { Fine = was.Cell == Jail.Solitary ? was.Fine : was.Fine + was.More, More = was.More, Tries = tries, First = was.First, Cell = cell, Spot = cell == was.Cell ? was.Spot : SpotIn(cell, account), VanBrought = was.VanBrought,
                 Left = was.First ? Jail.FirstSentence : Jail.Sentence, N = Interlocked.Increment(ref _count) };
+            now.Walk = WalkFromHere(account, cell, now.Spot);
             _in[account] = now;
             Save(account, now);
         }
@@ -380,8 +392,8 @@ public sealed partial class Lockup
         if (_in.TryGetValue(who.Id, out var p))
         {
             if (p.Opened != null) return Results.BadRequest("It's too late for that.");
-            if (p.IsRiding) return Results.BadRequest("Not until you get there.");
-            LetGo(who.Id, p, p.Fine);
+            if (p.IsComing) return Results.BadRequest("Not until you get there.");
+            WalkOut(who.Id, p, p.Fine);
         }
         return Results.NoContent(); // out already is as good as paid
     }
@@ -389,7 +401,7 @@ public sealed partial class Lockup
     // A friend letting them out (step 4)
 
     /// <summary>Which cells have somebody from their crew behind a shut gate.</summary>
-    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && !i.Value.IsRiding && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
+    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && !i.Value.IsComing && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
 
     public sealed record FreeIn(int Cell);
 
@@ -405,7 +417,7 @@ public sealed partial class Lockup
             if (p.Cell != given.Cell || account == who.Id || !_crews.Together(who.Id, account)) continue;
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind || p.IsRiding) continue;
+                if (p.Opened != null || p.IsBehind || p.IsComing) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(who.Id));
             }
@@ -437,7 +449,7 @@ public sealed partial class Lockup
 
     public Task Watch(HttpContext context, Func<Task> next)
     {
-        if (_in.IsEmpty || !HttpMethods.IsPost(context.Request.Method) || !Elsewhere().IsMatch(context.Request.Path.Value ?? "") || _accounts.WhoIs(context.Request) is not { } who || !IsIn(who.Id)) return next();
+        if (_in.IsEmpty && _goingOut.IsEmpty || !HttpMethods.IsPost(context.Request.Method) || !Elsewhere().IsMatch(context.Request.Path.Value ?? "") || _accounts.WhoIs(context.Request) is not { } who || !IsIn(who.Id) && !IsWalkedOut(who.Id)) return next();
         bool out_ = _in.TryGetValue(who.Id, out var p) && p.Opened != null;
         if (out_ && OnTheWayOut().IsMatch(context.Request.Path.Value ?? "")) return next();
         return Results.BadRequest(out_ ? "Not while the police are after you." : "You're locked up.").ExecuteAsync(context);

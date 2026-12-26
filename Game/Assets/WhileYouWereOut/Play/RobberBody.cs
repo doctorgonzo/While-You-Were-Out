@@ -298,6 +298,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Somewhere with no room over their head, like the back of a car: no hat, and a mohawk's squashed. Set it before they're built.</summary>
+        public bool LowRoof { get; set; }
+
         public void Build(string skin = Skins.Burglar)
         {
             Skin = skin;
@@ -341,7 +344,7 @@ namespace WhileYouWereOut.Play
                     if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
                     if (_police) AddPoliceGear(body, skin);
                     string hair = knit ? "" : Outfits.Split(skin).hair;
-                    AddMohawk(head, hair);
+                    AddMohawk(head, hair, LowRoof);
                     _hat = Outfits.IsHat(hair) || _santa;
                     if (_santa) AddSantaGear(body, head, skin);
                     _mask = AddTool(Toolbelt.Mask, head);
@@ -637,19 +640,19 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Spikes down the middle of the head, front to back, whatever else is on it. Each leans out from the middle of the skull.</summary>
         /// <summary>A mohawk, or a hat, which goes on in the same place as a hard hat.</summary>
-        static void AddMohawk(Transform head, string hair)
+        static void AddMohawk(Transform head, string hair, bool lowRoof)
         {
             if (hair == "") return;
             if (Outfits.IsHat(hair))
             {
-                if (ModelSet.Current.Find(hair)) AddTool(hair, head).transform.localPosition = new Vector3(0, 0.142f, 0);
+                if (!lowRoof && ModelSet.Current.Find(hair)) AddTool(hair, head).transform.localPosition = new Vector3(0, 0.142f, 0);
                 return;
             }
             float[] lengths = { 0.07f, 0.12f, 0.15f, 0.17f, 0.17f, 0.15f, 0.12f, 0.08f };
             for (int i = 0; i < lengths.Length; i++)
             {
                 var turn = Quaternion.Euler(34 - i * 17, 0, 0);
-                float from = 0.1f, to = SkullRadius + lengths[i];
+                float from = 0.1f, to = SkullRadius + lengths[i] * (lowRoof ? 0.25f : 1);
                 Look.Box("Mohawk", head, new Vector3(0, SkullHeight, 0) + turn * Vector3.up * (from + to) / 2, new Vector3(i % 2 == 0 ? 0.034f : 0.04f, to - from, 0.066f), ColorOf(hair), Layers.Robber, collides: false).transform.localRotation = turn;
             }
         }
@@ -671,7 +674,7 @@ namespace WhileYouWereOut.Play
             foreach (var (model, bone, up) in new[] { ("santa_hat", "Head", 0.142f), ("santa_beard_pulled_down", "Head", 0), ("santa_belly_dirty", "Spine", 0), ("loot_sack_worn", "Chest", 0) })
             {
                 var on = bones.FirstOrDefault(t => t.name == bone);
-                if (!on || !ModelSet.Current.Find(model)) continue;
+                if (!on || LowRoof && model == "santa_hat" || !ModelSet.Current.Find(model)) continue;
                 var worn = AddTool(model, on);
                 worn.transform.localPosition = new Vector3(0, up, 0);
                 Skins.Dress(worn, skin);
@@ -749,9 +752,12 @@ namespace WhileYouWereOut.Play
         void AddWorkGear(GameObject body, Transform head, string skin, string hatModel, string worn)
         {
             if (!ModelSet.Current.Find(hatModel)) return;
-            var hat = AddTool(hatModel, head);
-            hat.transform.localPosition = new Vector3(0, 0.142f, 0);
-            Skins.Dress(hat, skin);
+            if (!LowRoof)
+            {
+                var hat = AddTool(hatModel, head);
+                hat.transform.localPosition = new Vector3(0, 0.142f, 0);
+                Skins.Dress(hat, skin);
+            }
             var chest = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Chest");
             string fits = skin.StartsWith("female_") ? worn + "_female" : worn;
             if (!chest || !ModelSet.Current.Find(fits)) return;
@@ -875,6 +881,7 @@ namespace WhileYouWereOut.Play
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "sit_bunk": return Had(Doing, pose);
+                case "cuffed_walk": return Had(pose == "walk" ? Doing : "cuffed_idle", pose);
                 case "rope_climb": case "crawl": case "spoon_dig_idle": return Had(Doing, "crouch_idle"); // on their stomach, or on their knees, however fast they're going
                 case "cart_push_walk": return Had(Doing, pose); // standing still, it just stops mid-step
                 case "mail" when pose == "idle": return Had(_doingFor < 1.8f ? "mail_check" : "work_stand", Had("work_stand", pose)); // out of the box, and then they go through it

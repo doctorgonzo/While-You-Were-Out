@@ -513,10 +513,9 @@ namespace WhileYouWereOut.Play
             Prompt = null;
             Sounds.PlayFlat("van_door");
             Eyes.fieldOfView = Settings.FieldOfView;
-            Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
+            You.Cab.GetOut(OnHead.gameObject);
             You.Stand(Frame.InWorld(_breakIn.Over ? _breakIn.StepOut : _breakIn.States[_breakIn.Me.Id].Position) + Vector3.up * 0.02f);
             Face(Frame.WorldYaw(0));
-            OnHead.gameObject.SetActive(true);
             You.See(0);
         }
 

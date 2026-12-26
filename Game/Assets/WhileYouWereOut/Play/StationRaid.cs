@@ -38,10 +38,7 @@ namespace WhileYouWereOut.Play
                 if (!station.window) OpenStation("window", 0);
                 else
                 {
-                    var to = inside ? Jail.OutsideWindow : Jail.InsideWindow;
-                    _motor.Teleport(new Vector3(to.X, 0.05f, to.Y));
-                    Jolt.Flash(Color.black, 0.3f);
-                    Sounds.PlayFlat("window_climb");
+                    ClimbThrough(Up(inside ? Jail.OutsideWindow : Jail.InsideWindow, 0.05f));
                 }
                 return true;
             }
@@ -83,6 +80,57 @@ namespace WhileYouWereOut.Play
             if (Holds(input, PicksFor, dt)) OpenStation("door", door);
             return true;
         }
+
+        const float ClimbTime = 0.8f, SillUp = 0.98f; // like a window in a house (RobberPlayer.Climb)
+        const float PastGlass = 0.45f; // the wall's model has a pane and a bar in that window for good. Nothing this near is drawn on the way through, and it's narrower than the opening
+        float _through = -1; // how far through the window they are, from 0 to 1
+        Vector3 _throughFrom, _throughTo, _throughAt;
+
+        void ClimbThrough(Vector3 to)
+        {
+            (_through, _throughFrom, _throughTo, _throughAt) = (0, _motor.transform.position, to, _motor.transform.position);
+            (_canOut, Aiming) = (false, false);
+            Sounds.Play("window_climb", _throughFrom);
+        }
+
+        /// <summary>Over the sill, and down the other side. True if there's nothing else you can do this frame.</summary>
+        bool RunThrough()
+        {
+            if (_through < 0) return false;
+            if (Vector3.Distance(_motor.transform.position, _throughAt) > 0.5f)
+            {
+                _through = -1; // somebody's put them somewhere else
+                Eyes.nearClipPlane = You.Nearest;
+                return false;
+            }
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            var input = Controls != null ? Controls() : _controls.Read();
+            Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+            HoldProgress = 0;
+            _through = Mathf.Min(1, _through + dt / ClimbTime);
+            float t = Mathf.SmoothStep(0, 1, _through);
+            // Through the middle of it, wherever they started.
+            var sill = Up((Jail.InsideWindow + Jail.OutsideWindow) / 2, 0);
+            var at = t < 0.5f ? Vector3.Lerp(_throughFrom, sill, t * 2) : Vector3.Lerp(sill, _throughTo, t * 2 - 1);
+            at.y = Mathf.Lerp(_throughFrom.y, _throughTo.y, t) + Mathf.Sin(t * Mathf.PI) * SillUp;
+            _motor.Teleport(at);
+            _throughAt = at;
+            You.Turn(input.Turn);
+            Outdoors.Hear(this, false, Dark, dt);
+            You.Breathe(false, false, dt);
+            Eyes.nearClipPlane = Mathf.Lerp(You.Nearest, PastGlass, Mathf.Min(t, 1 - t) * 5);
+            if (_through >= 1)
+            {
+                _through = -1;
+                Sounds.Play("land", at);
+                You.Dip(0.05f);
+            }
+            You.See(dt, climbing: _through >= 0);
+            return true;
+        }
+
+        /// <summary>Your body's about to be somewhere else close by. The view gets there in one move, as it does out of a van.</summary>
+        void EaseOver() => You.Cab.GetOut();
 
         bool Release()
         {

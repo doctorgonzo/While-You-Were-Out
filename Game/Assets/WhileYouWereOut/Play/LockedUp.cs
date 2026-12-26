@@ -34,10 +34,13 @@ namespace WhileYouWereOut.Play
         public bool LockedUp => _lockedUp;
 
         /// <summary>The cell you're in and what it takes to get out, once you're there.</summary>
-        public OnlineHouse.CellText InCell => _lockedUp && _rideLeft <= 0 && !InCopCar ? Told : null;
+        public OnlineHouse.CellText InCell => _lockedUp && _rideLeft <= 0 && !InCopCar && !IsWalked ? Told : null;
 
         /// <summary>In the back of a police car, on the way to the jail. The server says when that's over, and nothing you press does. (docs/plan-seamless.md, step 4)</summary>
         public bool InCopCar { get; private set; }
+
+        /// <summary>A cop's walking you to your cell, or out of it. You can look around, and that's all.</summary>
+        public bool IsWalked { get; private set; }
 
         /// <summary>How dark the picture is: going into the wagon, coming out of it, and until the server's said where you're going.</summary>
         public float Shade => _waiting > 0 ? _stayed ? 0 : 1 : _rideLeft > 0 ? Mathf.Clamp01(Mathf.Max(1 - (RideTakes - _rideLeft) / DarkFor, 1 - _rideLeft / DarkFor)) : 0;
@@ -101,6 +104,13 @@ namespace WhileYouWereOut.Play
                 return true;
             }
             else if (car != 0 && !InCopCar) GetIn();
+            bool walked = !InCopCar && _street.Passersby.Escorts.FindMine(out _, out _, out _);
+            if (walked && !IsWalked) SetOff();
+            else if (!walked && IsWalked)
+            {
+                IsWalked = false;
+                Arrive(false);
+            }
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
@@ -114,6 +124,7 @@ namespace WhileYouWereOut.Play
                 You.Turn(input.Turn);
             }
             if (InCopCar) RideInBack(dt);
+            else if (IsWalked) WalkAlong(dt);
             else if (_rideLeft > 0) RideWagon(input, dt);
             else Serve(cell, input, dt);
             return true;
@@ -148,6 +159,13 @@ namespace WhileYouWereOut.Play
             {
                 if (!cuffed) Sounds.PlayFlat("handcuffs", 1.4f); // or they went on in the house, and that's been heard
                 GetIn();
+                return;
+            }
+            if (_street.Passersby.Escorts.FindMine(out _, out _, out _))
+            {
+                if (!cuffed) Sounds.PlayFlat("handcuffs", 1.4f);
+                if (_cameDark) Jolt.Flash(Color.black, 0.5f);
+                SetOff();
                 return;
             }
             StandInCell(cell);
@@ -244,8 +262,55 @@ namespace WhileYouWereOut.Play
                 return;
             }
             Sounds.PlayFlat("van_door");
+            if (_street.Passersby.Escorts.FindMine(out _, out _, out _))
+            {
+                SetOff();
+                return;
+            }
             StandInCell(cell);
             Arrive();
+        }
+
+        // Being walked in, and out
+
+        const float StepsOut = 0.8f; // seconds the view takes to get from wherever it was
+        Vector3 _walkedFrom;
+        Quaternion _wasLooking;
+        float _setOff, _strideLeft, _headed;
+
+        void SetOff()
+        {
+            (_walkedFrom, _wasLooking) = (Eyes.transform.position, Eyes.transform.rotation);
+            StandUp();
+            (_crawling, _digging, _picking, _tying, _payHeld) = (false, false, false, false, 0);
+            _street.Passersby.Escorts.FindMine(out var at, out float yaw, out bool cuffed);
+            StandAt(at);
+            // Out of a car, you're facing the way you're going. In a cell, you're looking wherever you were.
+            if (cuffed) (_yaw, _pitch) = (yaw, 0);
+            (IsWalked, _setOff, _strideLeft, _headed) = (true, _cameDark ? 1 : 0, 1, yaw);
+            _cameDark = false;
+        }
+
+        /// <summary>You go where they go. You turn when they do, and can look anywhere.</summary>
+        void WalkAlong(float dt)
+        {
+            if (!_street.Passersby.Escorts.FindMine(out var at, out float yaw, out _)) return;
+            float moved = Vector3.Distance(at, Feet);
+            _motor.Teleport(at);
+            _yaw = Mathf.Repeat(_yaw + Mathf.DeltaAngle(_headed, yaw), 360);
+            _headed = yaw;
+            You.See(dt);
+            if (_setOff < 1)
+            {
+                _setOff = Mathf.Min(1, _setOff + dt / StepsOut);
+                float k = Mathf.SmoothStep(0, 1, _setOff);
+                var eyes = Eyes.transform;
+                eyes.SetPositionAndRotation(Vector3.Lerp(_walkedFrom, eyes.position, k), Quaternion.Slerp(_wasLooking, eyes.rotation, k));
+            }
+            _strideLeft -= moved;
+            if (_strideLeft > 0) return;
+            _strideLeft = RobberPlayer.Stride(JailWalk.Speed, false);
+            Sounds.PlayVaried(RobberPlayer.Underfoot(at), at, 1);
         }
 
         void GetInWagon()
@@ -294,13 +359,17 @@ namespace WhileYouWereOut.Play
             Sounds.PlayVaried("police_radio", Eyes.transform.position, 0.8f);
         }
 
-        /// <summary>Into the cell.</summary>
-        void Arrive()
+        /// <summary>Into the cell. Whoever was walked there has seen the whole way, and can go on looking where they are.</summary>
+        void Arrive(bool blinks = true)
         {
             if (_wagon) Destroy(_wagon.gameObject);
-            (_wagon, _beacon, _rideLeft, _yaw, _pitch) = (null, null, 0, Told != null ? Jail.LooksOut(Told.cell) : 180, 0);
-            Jolt.Flash(Color.black, 0.5f);
-            Sounds.PlayFlat("cell_gate_close");
+            (_wagon, _beacon, _rideLeft) = (null, null, 0);
+            if (blinks)
+            {
+                (_yaw, _pitch) = (Told != null ? Jail.LooksOut(Told.cell) : 180, 0);
+                Jolt.Flash(Color.black, 0.5f);
+                Sounds.PlayFlat("cell_gate_close");
+            }
             int line = Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length); // the last one's only for regulars
             Tell(DeskSays[line]);
             Sounds.PlayFlat(DeskLines[line], 1.3f); // once the gate's done ringing
@@ -438,6 +507,12 @@ namespace WhileYouWereOut.Play
             (_crawling, _digging) = (false, false);
             if (_wagon) Destroy(_wagon.gameObject);
             (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
+            if (IsWalked)
+            {
+                IsWalked = false; // to the front door already
+                Freed();
+                return;
+            }
             _motor.Teleport(new Vector3(Jail.WayOut.X, 0.03f, Jail.WayOut.Y));
             (_yaw, _pitch) = (180, 0);
             You.See(0);

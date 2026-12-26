@@ -82,7 +82,16 @@ namespace WhileYouWereOut.Play
                 if (!coming) _siren.volume = 0;
                 else if (left > 0) _siren.volume = _loud;
                 else _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime / 3); // pulled up: the siren goes off, the lights stay on
-                if (left <= 0 && (_parked += Time.deltaTime) > StaysFor) Destroy(gameObject);
+                if (left <= 0 && (_parked += Time.deltaTime) > StaysFor)
+                {
+                    var lot = _street.Lots[_job.OnLot];
+                    PoliceLeaving.Go(transform, _second, _street, lot, _job.House.Van, _job.Answering?.OtherWay == true);
+                    _second = null; // it isn't this one's any more
+                    enabled = false;
+                    Destroy(_siren.gameObject);
+                    Destroy(this);
+                    return;
+                }
             }
             if (!_street) _street = GetComponentInParent<Neighborhood>();
             Drive(transform, _street, _job.OnLot, _job.House.Van, left, 0, _job.Answering?.OtherWay == true);
