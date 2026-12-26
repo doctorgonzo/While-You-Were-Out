@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// The other people on your street, and their vans. Tells the server where you are several times a second, and
     /// shows everyone else a moment behind, so that they move smoothly however unevenly the news arrives.
     /// </summary>
-    public sealed class Passersby : MonoBehaviour
+    public sealed partial class Passersby : MonoBehaviour
     {
         const float SendEvery = 0.1f, LookEvery = 0.4f, GoneAfter = 3;
         const string OnFoot = "foot", Indoors = "in";
@@ -35,6 +35,9 @@ namespace WhileYouWereOut.Play
             public int Dumped = -1; // how many trash cans they've had emptied on them, last we heard
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
+            public Spot Now; // what they're shown doing, which is a little behind the last we heard
+            public Climb Climb; // on their way into a seat, or out of one
+            public (Transform car, int seat, bool isPolice)? Sat; // where they're sitting, or getting to
             public bool OnJob; // somebody else's break-in is drawing them
             public string Name; // only operators are told, and crewmates
             public bool Mate;
@@ -161,8 +164,8 @@ namespace WhileYouWereOut.Play
             _taken.Clear();
             foreach (var person in _people.Values)
             {
-                if (person.Heard.Count == 0 || person.Heard[person.Heard.Count - 1] is not { how: Riding, seat: > 0 } spot) continue;
-                var van = _people.TryGetValue(spot.driver, out var driver) ? driver.Van : You && spot.mate && Leader == null ? You.OwnVan : null; // yours, if nobody else has it
+                if (person.Now is not { how: Riding, seat: > 0 } spot || IsGettingIn(person)) continue;
+                var van = VanOf(spot);
                 if (van) Sit(van, spot.seat, Outfits.Worn(spot.outfit));
             }
             if (You && You.Riding && CrewVan) Sit(CrewVan, You.Seat, null);
@@ -181,7 +184,7 @@ namespace WhileYouWereOut.Play
         public IEnumerable<(int car, int key, string skin)> TakenIn()
         {
             foreach (var (key, person) in _people)
-                if (person.Heard.Count > 0 && person.Heard[person.Heard.Count - 1] is { taken: not 0 } spot) yield return (spot.taken, key, Outfits.Worn(spot.outfit));
+                if (person.Now is { taken: not 0 } spot) yield return (spot.taken, key, IsGettingIn(person) ? null : Outfits.Worn(spot.outfit));
         }
 
         /// <summary>The houses your crew's pointed out.</summary>
@@ -670,6 +673,8 @@ namespace WhileYouWereOut.Play
             float t = b.time > a.time ? Mathf.Clamp01((float)((person.Clock - a.time) / (b.time - a.time))) : 1;
             ShowVan(person, a, b, t, dt);
             ShowBody(person, a, b, t, dt);
+            person.Now = b;
+            if (person.Van.gameObject.activeSelf) StreetPlayer.SetDriver(person.Van, b.how == Driving && !IsGettingIn(person), Outfits.Worn(b.outfit));
             ShowDrone(person, a, b, t);
         }
 
@@ -740,7 +745,6 @@ namespace WhileYouWereOut.Play
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
             if (person.Van.TryGetComponent<VanDoors>(out var doors)) doors.Theirs = b.doors;
             person.Headlights.enabled = Dark && b.how == Driving;
-            StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.Worn(b.outfit));
             if (person.Engine.isPlaying != (b.how == Driving))
             {
                 if (b.how == Driving) person.Engine.Play();
@@ -776,19 +780,31 @@ namespace WhileYouWereOut.Play
 
         void ShowBody(Person person, Spot a, Spot b, float t, float dt)
         {
-            bool visible = IsOut(b) && (IsOut(a) || t >= 1);
+            // Out of a seat, they're seen from the moment there's nobody in it.
+            bool visible = IsOut(b) && (IsOut(a) || t >= 1 || person.Sat != null || person.Climb != null || person.Body.gameObject.activeSelf);
             // A burglar's drawn along with the rest of the break-in, tools and all, so there'd be two of them.
             int job = person.Heard[person.Heard.Count - 1].job;
             person.OnJob = visible && job > 0 && SharedPolice.For(_street).ShowsBurglarsOn(job - 1);
             bool drawn = visible && !person.OnJob;
+            if (!visible)
+            {
+                bool boards = RunClimb(person, b, false, person.Feet, dt, out var on, out float toward, out bool ducking);
+                if (person.Body.gameObject.activeSelf != boards) person.Body.gameObject.SetActive(boards);
+                if (!boards) return;
+                person.Feet = on;
+                person.Body.Doing = null;
+                person.Body.Show(new EntityState { Position = on.ToRules(), Yaw = toward, State = (int)(ducking ? RobberFlags.Crouched : RobberFlags.None) }, dt);
+                return;
+            }
             if (person.Body.gameObject.activeSelf != drawn) person.Body.gameObject.SetActive(drawn);
-            if (!visible) return;
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
             float yaw = Mathf.LerpAngle(a.yaw, b.yaw, t);
             bool walked = Escorts.Find(person.Heard[person.Heard.Count - 1].key, out var led, out float heads, out bool cuffed);
             if (walked) (world, yaw) = (led, heads);
+            bool climbing = RunClimb(person, b, true, world, dt, out var gotTo, out float turned, out bool ducks);
+            if (climbing) (world, yaw) = (gotTo, turned - _street.Turn);
             // They change when they get home.
             string skin = string.IsNullOrEmpty(b.outfit) ? person.Body.Skin : Outfits.Worn(b.outfit);
             if (skin != person.Body.Skin)
@@ -809,6 +825,7 @@ namespace WhileYouWereOut.Play
             if (Catalog.Find(b.arms) is { Size: LootSize.Big }) flags |= RobberFlags.Carrying;
             var onMap = new System.Numerics.Vector2(to.x, to.z);
             bool climbs = Breakout.IsOnRope(onMap, to.y);
+            if (ducks) flags = flags & ~RobberFlags.Airborne | RobberFlags.Crouched;
             if (climbs) flags &= ~(RobberFlags.Airborne | RobberFlags.Crouched);
             person.Body.Doing = walked ? cuffed ? "cuffed_walk" : null : b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
