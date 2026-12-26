@@ -463,6 +463,34 @@ public sealed class PlayTests
         public System.Threading.Tasks.Task RefreshPurse() => Say(0);
     }
 
+    [UnityTest]
+    public IEnumerator ABadConnectionPutsNothingBack()
+    {
+        yield return OnTheStreet(new Hands(), l => l.House.Business == null, vanOutside: true);
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        // There's no server, so nothing's heard but what's said here.
+        var people = Passersby.Open(_game.Street, null);
+        typeof(Passersby).GetField("_wait", hidden).SetValue(people, float.MaxValue);
+        var life = _game.Street.Life;
+        var murals = _game.Street.Murals = Murals.Open(_game.Street, new PretendServer());
+        var away = (HashSet<int>)typeof(StreetLife).GetField("_away", hidden).GetValue(life);
+        var going = (IDictionary)typeof(Murals).GetField("_going", hidden).GetValue(murals);
+        people.News.Hear();
+        life.Away(new[] { new OnlineHouse.PoliceText { round = 1 } });
+        murals.Hear(1, new[] { new OnlineHouse.SprayText { key = 5, takes = 6, tag = new OnlineHouse.TagText { lot = -1, y = 1, scale = 1 } } });
+        Assert.AreEqual(1, going.Count, "nobody's painting");
+        yield return new WaitForSecondsRealtime(4.5f);
+        Assert.IsTrue(people.News.IsQuiet);
+        Assert.IsTrue(away.Contains(1), "the officer at the break-in is back on their round as well");
+        Assert.AreEqual(1, going.Count, "half a tag's gone because nothing was heard about it");
+        // But a server that never comes back lets go of both.
+        people.News.Run(NewsClock.Waits + 1);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(away.Contains(1), "they never went back to work");
+        Assert.AreEqual(0, going.Count, "still painting with nobody there");
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator PaintGoesOnTheWall()
     {

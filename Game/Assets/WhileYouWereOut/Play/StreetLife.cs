@@ -191,10 +191,13 @@ namespace WhileYouWereOut.Play
         readonly HashSet<int> _away = new HashSet<int>();
         float _awayHeard;
 
+        /// <summary>Stands still through a bad connection, like everybody else out there does, so they're never at the break-in and on their round at once.</summary>
+        float Told => _street.Passersby ? _street.Passersby.News.Now : Time.unscaledTime;
+
         public void Away(OnlineHouse.PoliceText[] police)
         {
             _away.Clear();
-            _awayHeard = Time.unscaledTime;
+            _awayHeard = Told;
             foreach (var at in police ?? Array.Empty<OnlineHouse.PoliceText>()) if (at.round != 0) _away.Add(at.round);
         }
 
@@ -268,7 +271,7 @@ namespace WhileYouWereOut.Play
                     if (look.Late > late) _late[id] = Mathf.Lerp(late, look.Late, 1 - Mathf.Exp(-4 * dt));
                 }
             if (job == null && _held != 0 && Time.unscaledTime - _heldAt < 0.2f) _late[_held] = (_late.TryGetValue(_held, out float held) ? held : 0) + dt;
-            if (Time.unscaledTime - _awayHeard > 3) _away.Clear();
+            if (Told - _awayHeard > 3) _away.Clear();
             if (job == null) foreach (int id in _away) _late[id] = (_late.TryGetValue(id, out float late) ? late : 0) + dt;
             if (job is not { BeatOut: true }) _beatWas = BreakIn.CopMind.Gone;
             var police = _police;

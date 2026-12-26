@@ -149,6 +149,9 @@ namespace WhileYouWereOut.Play
 
         readonly Dictionary<int, Going> _going = new Dictionary<int, Going>();
         Neighborhood _street;
+
+        /// <summary>Stands still through a bad connection, so half a tag isn't gone because nothing was heard about it.</summary>
+        float Told => _street.Passersby ? _street.Passersby.News.Now : Time.unscaledTime;
         IPaintServer _home;
         Mesh _sheet;
         Shader _shader;
@@ -247,7 +250,7 @@ namespace WhileYouWereOut.Play
                     going.Hiss.Play();
                     Sounds.PlayVaried("spray_shake", going.Mural.Root.transform.position);
                 }
-                (going.Heard, going.Takes) = (Time.unscaledTime, spray.takes);
+                (going.Heard, going.Takes) = (Told, spray.takes);
                 if (Mathf.Abs(going.So - spray.so) > 0.6f) going.So = spray.so;
             }
         }
@@ -301,7 +304,7 @@ namespace WhileYouWereOut.Play
             if (_going.Count > 0) foreach (int key in _going.Keys.ToList())
             {
                 var going = _going[key];
-                if (Time.unscaledTime - going.Heard > 1)
+                if (Told - going.Heard > 1)
                 {
                     Sounds.Play("spray_stop", going.Mural.Root.transform.position);
                     Drop(going);
