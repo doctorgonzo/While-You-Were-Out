@@ -174,6 +174,8 @@ int at = _crossing;  ...await...  if (Moved(at)) return;     // bool Moved(int a
 
 ## 3d. The house catches up without showing
 
+**Started** (2026-12-25, branch `doors`). The timing is written, in `Rules/Doorway.cs` and not in `Play`, so that the tests can run it. It's told the answer instead of asking for it, and `Answer` gives back false if they've walked off, which means whoever asked has to call it off. The same goes when `Now` turns `CalledOff` after a yes. Nothing uses it yet, and the wait at a door hasn't been measured.
+
 **Where the wait comes from:** the server's answer (one round trip), then building the house (`HouseView.Steps`, 8 ms a frame). I haven't measured the split. That's the first job here: `GoingIn` times each half and logs it, on the slow laptop.
 
 **`Play/Doorway.cs`** runs one door, from the hand going out to it being open:
