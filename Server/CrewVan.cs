@@ -92,6 +92,22 @@ public sealed partial class Crews
         Terminal.Say("CREW", $"{accounts.Logged(to)} has the crew van now");
     }
 
+    /// <summary>They're driving the van away from a job their leader was arrested on. It's theirs now, and so's the lead.</summary>
+    public void TakeWheel(long account)
+    {
+        lock (_gate)
+        {
+            if (Of(account) is not { } crew || crew.Leader == account) return;
+            long was = crew.Leader;
+            crew.Members.Remove(account);
+            crew.Members.Insert(0, account);
+            _posted.Remove(was);
+            HandOver(was, account);
+            Save(crew);
+            Terminal.Say("CREW", $"{accounts.Logged(account)} took the wheel, and leads {Named(crew)} now");
+        }
+    }
+
     /// <summary>
     /// A leader whose game went quiet at the wheel. The van stops where it is and the next one leads, and they're still in the crew if
     /// they come back. Called with the gate held.
@@ -101,7 +117,7 @@ public sealed partial class Crews
         foreach (var crew in _crews.Values)
         {
             long gone = crew.Leader;
-            if (crew.Members.Count < 2 || !walkers.LeftTheWheel(gone)) continue;
+            if (crew.Members.Count < 2 || !walkers.LeftTheWheel(gone) || money.IsOnJob(gone)) continue; // a job gives them longer to come back
             // To somebody who's there, if anybody is.
             int next = crew.Members.FindIndex(1, m => walkers.IsHeard(m));
             if (next < 0) continue;

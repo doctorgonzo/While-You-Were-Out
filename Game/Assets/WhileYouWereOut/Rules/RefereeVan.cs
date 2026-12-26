@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 
@@ -16,6 +17,7 @@ namespace WhileYouWereOut.Rules
         public Func<int, int> FindSeat = seat => seat;
 
         JobVan _toldVan;
+        bool? _toldRides;
         int _toldSeat = -1;
         readonly Dictionary<int, int> _toldSeats = new Dictionary<int, int>();
 
@@ -39,6 +41,12 @@ namespace WhileYouWereOut.Rules
             if (refused || me.Seat != 0 && (_toldVan.At != van.At || _toldVan.Yaw != van.Yaw || _toldVan.Speed != van.Speed))
                 reply.Append(FormattableString.Invariant($"van {van.At.X:0.###} {van.At.Z:0.###} {van.Yaw:0.#} {van.Speed:0.##}\n"));
             _toldVan = van;
+            // Whether the wheel's theirs to take, which for a crew isn't only the leader's once the leader's been arrested.
+            if (me.Crew != 0 && _toldRides != me.RidesAlong)
+            {
+                _toldRides = me.RidesAlong;
+                reply.Append("wheel ").Append(me.RidesAlong ? 0 : 1).Append('\n');
+            }
             if (refused) reply.Append("seat 0 ").Append(me.Seat).Append('\n');
             _toldSeat = me.Seat;
             for (int slot = 1; slot < BreakIn.MostPeople; slot++)
@@ -56,6 +64,7 @@ namespace WhileYouWereOut.Rules
         {
             Use();
             var reply = new StringBuilder();
+            if (!Job.Rivals.Any()) _deck.Finish();
             foreach (int safe in Job.LockedSafes) Reveal(Job.House.Loot[safe], reply);
             return reply.Append("over ").Append(Job.Outcome).Append(" \n").ToString();
         }

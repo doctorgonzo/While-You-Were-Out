@@ -239,7 +239,7 @@ public sealed class DriveAwayTests
         return first;
     }
 
-    static string Near(Referee who, float x, float z)
+    internal static string Near(Referee who, float x, float z)
     {
         string said = "";
         for (int i = 0; i < 40; i++)
@@ -274,13 +274,13 @@ public sealed class DriveAwayTests
 
     // On the server
 
-    static JsonElement Here(Player p, string how, Vector2 van, float yaw)
+    internal static JsonElement Here(Player p, string how, Vector2 van, float yaw)
     {
         var (along, left) = Road.From(van.X, van.Y);
         return p.Need("POST", "/street/here", new { how, time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves = 0 });
     }
 
-    static (float x, float speed) Roll(Body body, (float x, float speed) van, List<string> said, float far = 0.8f)
+    internal static (float x, float speed) Roll(Body body, (float x, float speed) van, List<string> said, float far = 0.8f)
     {
         var lines = new string[2];
         for (int i = 0; i < 2; i++)
@@ -294,7 +294,7 @@ public sealed class DriveAwayTests
         return van;
     }
 
-    static List<string> DriveOff(Body body, Action<float> meanwhile = null)
+    internal static List<string> DriveOff(Body body, Action<float> meanwhile = null)
     {
         var said = new List<string>();
         var van = (x: 4f, speed: 0f);
@@ -306,9 +306,9 @@ public sealed class DriveAwayTests
         return said;
     }
 
-    static void ToTheVan(Body body) => Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f));
+    internal static void ToTheVan(Body body) => Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f));
 
-    static void WithJewelry(Body body)
+    internal static void WithJewelry(Body body)
     {
         ServerTests.WalkIn(body);
         ServerTests.StealJewelry(body);
@@ -389,7 +389,7 @@ public sealed class DriveAwayTests
         Assert.That(Lose(true), Is.EqualTo(Lose(false)), "the same as anywhere else on a job");
     }
 
-    static Player[] CrewOf(TestServer server, params string[] names)
+    internal static Player[] CrewOf(TestServer server, params string[] names)
     {
         var all = names.Select(server.Join).ToArray();
         string code = all[0].Need("GET", "/crew").GetProperty("code").GetString();
@@ -398,7 +398,7 @@ public sealed class DriveAwayTests
         return all;
     }
 
-    static int SeatOf(Player p, Vector2 at, float yaw) => Here(p, "foot", at, yaw).GetProperty("seat").GetInt32();
+    internal static int SeatOf(Player p, Vector2 at, float yaw) => Here(p, "foot", at, yaw).GetProperty("seat").GetInt32();
 
     [Test]
     public void WhoeversInTheVanGetsAwayAndWhoeverIsntDoesnt()

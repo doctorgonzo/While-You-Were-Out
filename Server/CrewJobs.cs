@@ -24,6 +24,9 @@ sealed class CrewJob
     /// <summary>The leader ended it, or the last one in there got away with nobody left to come back.</summary>
     public bool Over;
 
+    /// <summary>The leader's been arrested on it, so from then on anybody in the crew can drive the van. (The user's rule)</summary>
+    public bool AnybodyDrives;
+
     /// <summary>Since when there's been none of them in there, if there isn't.</summary>
     public DateTime? EmptySince;
 
@@ -92,6 +95,7 @@ public sealed partial class Robberies
             job.Reply += $"van {CrewJob.BackAfter}\n";
         }
         if (result.Outcome == Outcome.Busted) crew.Arrested[job.Robber] = result.Me.VanKept = true; // what they'd loaded is the crew's
+        if (result.Outcome == Outcome.Busted && LeaderOf(job.Robber) == job.Robber) crew.AnybodyDrives = true;
         if (result.Outcome == Outcome.Escaped) crew.Died.TryRemove(job.Robber, out _); // they went back, and that's them done
         if (_jobs.Values.Any(j => j != job && !j.Ended && j.Crew == crew)) return back;
         // None of them are in there now. If they've all got away, that's the job done. If not, it waits for whoever can go back.

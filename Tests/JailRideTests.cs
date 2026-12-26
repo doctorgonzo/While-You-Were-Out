@@ -198,6 +198,23 @@ public sealed class JailRideTests
     }
 
     [Test]
+    public void ACarThatsLeavingDoesntWaitForAnybodyElse()
+    {
+        using var server = new TestServer(null, On);
+        var (boss, friend) = (server.Join("Runs it"), server.Join("Friend"));
+        EverybodyRunsIt(server);
+        var by = Near + new Vector2(5, 0);
+        Here(friend, by);
+        Arrest(boss, Near);
+        int first = Get(Here(boss, Near), "ride").Value.GetProperty("id").GetInt32();
+        Thread.Sleep(TimeSpan.FromSeconds(JailRide.Loads + 0.7f));
+        Arrest(friend, by);
+        var ride = Get(Here(friend, by), "ride").Value;
+        Assert.That(ride.GetProperty("id").GetInt32(), Is.Not.EqualTo(first));
+        Assert.That(ride.GetProperty("speed").GetSingle(), Is.Zero, "theirs hasn't left yet");
+    }
+
+    [Test]
     public void TheClockIsSmoothHoweverTheNewsComes()
     {
         var luck = new Random(5);

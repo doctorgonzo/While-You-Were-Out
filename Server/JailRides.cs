@@ -22,7 +22,7 @@ public sealed partial class Lockup
 
     const int FirstRide = 1_000_000; // clear of the numbers Pursuits gives its own cars
     const float SameCar = 20, SeenLeaving = 90; // meters
-    const double SameTime = 5; // seconds
+    const double SameTime = JailRide.Loads; // seconds, since it doesn't wait for anybody after that
 
     readonly List<(Ride ride, long who)> _rides = [];
     readonly bool _ridesOn;
