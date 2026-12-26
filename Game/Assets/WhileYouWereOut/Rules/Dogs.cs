@@ -89,10 +89,77 @@ namespace WhileYouWereOut.Rules
     public sealed class DogOutside
     {
         public const float Reach = 2.2f, Patience = 6;
-        const float SitsFor = 3.5f, LikesYouFor = 1.5f, Sees = 9, SeesLow = 4.5f, SeesAsleep = 0.6f, Forgets = 3, Hurries = 2;
+        const float SitsFor = 3.5f, LikesYouFor = 1.5f, Sees = 9, SeesLow = 4.5f, SeesAsleep = 0.6f, Forgets = 3, Hurries = 2, Catches = 1.8f;
 
         public DogRound Round { get; private set; }
         public DogOutside(DogRound round) => Round = round;
+
+        /// <summary>The same, but it was with somebody in the house, and it walks back to its day from there.</summary>
+        public DogOutside(DogRound round, HouseLayout house, EntityState from) : this(round)
+        {
+            (State, IsHere, _started) = (from, true, true);
+            HeadBack(house);
+        }
+
+        DogLegs _wayBack; // null once it's back
+        Solids _solid;
+        float _rethinks;
+
+        void HeadBack(HouseLayout house)
+        {
+            var job = new BreakIn(house);
+            (_wayBack, _solid) = (new DogLegs(job, new DogMap(job, job.Solid, false)), job.Solid);
+        }
+
+        EntityState _told;
+        bool _isTold, _hidden;
+
+        /// <summary>Somebody else's game has it, and it's here. Hidden is somewhere that can't be seen from outside.</summary>
+        public void Follow(EntityState there, bool hidden) => (_told, _hidden, _isTold) = (there, hidden, true);
+
+        /// <summary>Nobody else has it any more, so it goes back to its day from wherever it was.</summary>
+        public void LetGo(HouseLayout house)
+        {
+            if (!_isTold) return;
+            _isTold = false;
+            if (IsHere) HeadBack(house);
+        }
+
+        /// <summary>It isn't where the clock would have it, because of somebody here, so everybody else has to be told.</summary>
+        public bool IsOff => IsHere && !_isTold && (Petted || Barks || _late || _wayBack != null);
+
+        /// <summary>A dog never leaves its own lot.</summary>
+        public static bool CouldBe(Vector3 at) => DogMap.IsOnProperty(at) && at.Y > -1 && at.Y < HouseLayout.MaxStories * HouseLayout.StoryHeight;
+
+        /// <summary>Where it is, the way BreakIn.TryReadDog reads it.</summary>
+        public string Text => "0 0 0 0 " + StateText.Write(State);
+
+        /// <summary>One step of the way back to where it'd be by now. True while it's still on its way.</summary>
+        bool GoesBack(EntityState now, float dt)
+        {
+            var left = now.Position - State.Position;
+            float far = left.Length(), step = Catches * dt;
+            if (far < 0.6f && !_solid.StopsWalking(State.Position, now.Position, -1))
+            {
+                if (far <= step)
+                {
+                    _wayBack = null;
+                    return false;
+                }
+                State.Position += left / far * step;
+                DogLegs.Face(ref State, HouseLayout.YawOf(left), dt);
+                State.State = (int)DogMode.Walking;
+                return true;
+            }
+            if ((_rethinks -= dt) <= 0)
+            {
+                _wayBack.Forget();
+                _rethinks = 0.35f;
+            }
+            // Somebody may have shut a door between them. It waits there until nobody's looking.
+            State.State = (int)(_wayBack.Go(ref State, now.Position, Catches, dt) && !_wayBack.Reaches ? DogMode.Sitting : DogMode.Walking);
+            return true;
+        }
 
         /// <summary>
         /// The same dog, when its house has been put up again. If it had stopped for somebody, it's still that far behind, or it'd be
@@ -100,6 +167,11 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public DogOutside On(DogRound round)
         {
+            if (_wayBack != null || _isTold)
+            {
+                Round = round; // it isn't on it yet
+                return this;
+            }
             var (was, now) = (Round.At(_clock), round.At(_clock));
             if (!_started || was.hidden || now.hidden || (was.state.Position - now.state.Position).Length() > 0.3f) return new DogOutside(round);
             Round = round;
@@ -139,6 +211,23 @@ namespace WhileYouWereOut.Rules
             _seen = false;
             if (!_started) _clock = time;
             bool stays = _started && (Petted || Barks) && !IsAsleep;
+            if (_isTold && !stays)
+            {
+                bool was = IsHere && _started;
+                (_clock, _late, _stood, _wayBack, _started) = (time, false, 0, null, true);
+                IsHere = here && !_hidden;
+                if (!IsHere)
+                {
+                    (Barks, _petting) = (false, 0);
+                    return State;
+                }
+                var way = _told.Position - State.Position;
+                float ease = !was || way.Length() > 2.5f ? 1 : 1 - MathF.Exp(-10 * dt);
+                State.Position += way * ease;
+                State.Yaw += (((_told.Yaw - State.Yaw) % 360 + 540) % 360 - 180) * ease;
+                State.State = _told.State;
+                return State;
+            }
             if (stays) (_late, _stood) = (true, _stood + dt);
             else if (_late)
             {
@@ -150,12 +239,13 @@ namespace WhileYouWereOut.Rules
             else _clock = time;
             var (now, hidden) = Round.At(_clock);
             IsHere = here && !hidden;
-            if (!IsHere) (Barks, _petting) = (false, 0);
+            if (!IsHere) (Barks, _petting, _wayBack) = (false, 0, null);
             if (stays && IsHere)
             {
                 DogLegs.Face(ref State, HouseLayout.YawOf(_them - State.Position), dt);
                 State.State = (int)(Petted ? DogMode.Sitting : DogMode.Barking);
             }
+            else if (_wayBack != null && GoesBack(now, dt)) { }
             else if (_late && _started)
             {
                 (State.Position, State.State) = (now.Position, now.State);

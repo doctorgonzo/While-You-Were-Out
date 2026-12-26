@@ -484,6 +484,7 @@ namespace WhileYouWereOut.Play
                 else if (Shopper) DescribeShopper(spot);
                 else if (OnJob) spot.radio = JobRadio + 1;
                 if (Together) Together.DescribeDog(spot);
+                else if (You && spot.how == OnFoot) (spot.yard, spot.dog) = _street.DogToTell(new Vector3(spot.x, spot.y, spot.z));
                 spot.doors = VanDoors.AreOpen(spot.vanX, spot.vanZ);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
@@ -536,6 +537,7 @@ namespace WhileYouWereOut.Play
                 (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
+                _street.Hear(heard.dogs);
                 SharedResidents.For(_street).Hear(heard.residents);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 _street.Life.HearPursuit(heard.cars);
@@ -955,6 +957,7 @@ namespace WhileYouWereOut.Play
             public bool doors; // the back of their van's open
             public bool unitUp; // the door of your storage unit's up, for the server
             public int unit, stock; // theirs if it is, and one more, and which list of things is in there
+            public int yard; // the lot of the dog outside that yours is the game to ask about, and one more
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

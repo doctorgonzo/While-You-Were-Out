@@ -60,6 +60,105 @@ public class DogTests
         }
     }
 
+    [Test]
+    public void ItsTheSameDogWhenYouGoInAndComeBackOut()
+    {
+        int dogs = 0;
+        foreach (var (lot, round, at) in Awake(8))
+        {
+            dogs++;
+            var plan = StandIns.For(lot);
+            var out_ = new DogOutside(round);
+            float t = at, most = 0;
+            out_.Run(t, true, Dt);
+            void Step(string where, Vector3 from, Vector3 to)
+            {
+                most = Math.Max(most, (to - from).Length());
+                Assert.That((to - from).Length(), Is.LessThan(0.13f), $"lot {lot}: it jumped {where}");
+            }
+
+            // In at the front door, where it comes to see them.
+            var home = new BreakIn(plan, living: true) { StartHour = 12 };
+            home.DogComesFrom(out_.State);
+            Assert.That(home.Dog, Is.EqualTo(out_.State), $"lot {lot}");
+            Assert.That(plan.TryGetFrontDoor(out var door, out var outward));
+            var step = door.Center + outward * 1.2f;
+            var last = home.Dog.Position;
+            for (float s = 0; s < 8; s += Dt)
+            {
+                home.MoveRobber(step, 0, 0, 0, Dt);
+                Step("indoors", last, home.Dog.Position);
+                last = home.Dog.Position;
+            }
+            t += 8;
+
+            // And out again, where it goes back to its day.
+            var now = new DogOutside(round, plan, home.Dog);
+            Assert.That((now.State, now.IsHere), Is.EqualTo((home.Dog, true)));
+            bool back = false;
+            for (float end = t + 90; t < end && !back; t += Dt)
+            {
+                now.Run(t, true, Dt);
+                Assert.That(now.IsHere, $"lot {lot}: it went");
+                Step("outdoors", last, now.State.Position);
+                last = now.State.Position;
+                back = now.State.Equals(round.At(t).state);
+            }
+            Assert.That(back, $"lot {lot}: it never got back to its day");
+        }
+        Assert.That(dogs, Is.GreaterThan(4));
+    }
+
+    [Test]
+    public void WithNobodyLookingItsAlreadyBack()
+    {
+        var (lot, round, at) = Awake(1).First();
+        var from = round.At(at + round.Around / 2).state;
+        var dog = new DogOutside(round, StandIns.For(lot), from);
+        dog.Run(at, false, Dt);
+        Assert.That(dog.Run(at + Dt, true, Dt), Is.EqualTo(round.At(at + Dt).state));
+    }
+
+    [Test]
+    public void ItFollowsWhoeversGameHasItAndThenGoesBack()
+    {
+        foreach (var (lot, round, at) in Awake(4))
+        {
+            var plan = StandIns.For(lot);
+            // Theirs has just come out of the house, and ours only hears about it.
+            var from = round.At(at + 25).state;
+            var (theirs, ours) = (new DogOutside(round, plan, from), new DogOutside(round));
+            var last = ours.Run(at, true, Dt).Position;
+            float t = at, word = 0;
+            bool back = false;
+            for (; t < at + 90 && !back; t += Dt)
+            {
+                theirs.Run(t, true, Dt);
+                if ((word -= Dt) <= 0)
+                {
+                    word = 0.1f;
+                    if (theirs.IsOff)
+                    {
+                        Assert.That(BreakIn.TryReadDog(theirs.Text, out _, out _, out var told));
+                        ours.Follow(told, false);
+                    }
+                    else ours.LetGo(plan);
+                }
+                ours.Run(t, true, Dt);
+                Assert.That(ours.IsHere);
+                Assert.That(ours.IsOff && theirs.IsOff, Is.False, "only one game says so");
+                if (t > at + 1) Assert.That((ours.State.Position - last).Length(), Is.LessThan(0.2f), $"lot {lot}: it jumped");
+                if (t > at + 1) Assert.That((ours.State.Position - theirs.State.Position).Length(), Is.LessThan(0.8f), $"lot {lot}: it's in two places");
+                last = ours.State.Position;
+                back = !theirs.IsOff && ours.State.Equals(round.At(t).state);
+            }
+            Assert.That(back, $"lot {lot}");
+            ours.Follow(default, true);
+            ours.Run(t, true, Dt);
+            Assert.That(ours.IsHere, Is.False, "it's gone in, where nobody out here can see");
+        }
+    }
+
     static bool Clear() => true;
     static bool IsOnProperty(Vector3 p) => Math.Min(p.X, p.Z) > -HouseLayout.Yard && Math.Max(p.X, p.Z) < HouseLayout.LotSize + HouseLayout.Yard;
     static Vector3 Front(DogOutside dog, float far) => dog.State.Position + HouseLayout.Facing(dog.State.Yaw) * far;

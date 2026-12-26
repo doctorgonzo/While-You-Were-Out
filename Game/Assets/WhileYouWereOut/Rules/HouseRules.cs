@@ -241,6 +241,7 @@ namespace WhileYouWereOut.Rules
 
             house.Furniture.RemoveAll(f => !Stands(house, f));
             house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position)) || house.Trapdoors.Contains(Tile.At(l.Position))));
+            foreach (var hung in house.Loot.Where(l => l.OnWall && !l.InVault && l.Inside == null).Cast<Placed>().Concat(house.Furniture.Where(f => Catalog.Find(f.Id).OnWall))) FitOnWall(house, ref hung.Position, hung.Yaw, hung.Box.X);
             var kept = new HashSet<Placed>(house.Loot.Cast<Placed>().Concat(house.Furniture));
             house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with what it was in
             house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw) && !InACorner(house, c.Mount, c.MountYaw));
@@ -382,6 +383,39 @@ namespace WhileYouWereOut.Rules
             }
             edge = default;
             return false;
+        }
+
+        const float WallFace = 0.1f; // how far a wall's two sides are from its middle
+
+        /// <summary>
+        /// Slides something this wide along the wall it's on until none of it is in the next wall, over a window or a doorway, or on whatever
+        /// else is hanging there. False if there isn't the room, and then it stays where it was.
+        /// </summary>
+        public static bool FitOnWall(HouseLayout house, ref Vector3 at, float yaw, float wide, IEnumerable<(Vector3 at, float wide)> others = null)
+        {
+            if (!TryGetEdgeBehind(house, at, yaw, EdgeKind.Wall, out var edge)) return false;
+            var outward = HouseLayout.Facing(yaw);
+            bool alongX = edge.AlongX, front = (alongX ? outward.Z : outward.X) > 0;
+            int line = alongX ? edge.Z : edge.X, room = front ? line : line - 1; // the tiles on this side of it
+            bool Carries(int i) => house.Edges.Any(e => e.IsWall && e.Y == edge.Y && e.AlongX == alongX && (alongX ? e.Z == line && e.X == i : e.X == line && e.Z == i));
+            bool Meets(int i) => house.Edges.Any(e => e.Y == edge.Y && e.AlongX != alongX && (alongX ? e.X == i && e.Z == room : e.Z == i && e.X == room));
+            int from = alongX ? edge.X : edge.Z, to = from + 1;
+            while (!Meets(from) && Carries(from - 1)) from--;
+            while (!Meets(to) && Carries(to)) to++;
+            float low = from + (Meets(from) ? WallFace : 0), high = to - (Meets(to) ? WallFace : 0), middle = alongX ? at.X : at.Z;
+            foreach (var other in others ?? Enumerable.Empty<(Vector3 at, float wide)>())
+            {
+                if (Math.Abs(Vector3.Dot(other.at - at, outward)) > WallFace) continue; // on another wall, or the other side of this one
+                float there = alongX ? other.at.X : other.at.Z;
+                if (there < middle) low = Math.Max(low, there + other.wide / 2);
+                else high = Math.Min(high, there - other.wide / 2);
+            }
+            if (high - low < wide - 0.001f) return false;
+            float goes = Math.Clamp(middle, Math.Min(low + wide / 2, high - wide / 2), high - wide / 2);
+            if (Math.Abs(goes - middle) < 0.001f) return true;
+            if (alongX) at.X = goes;
+            else at.Z = goes;
+            return true;
         }
 
         /// <summary>Lowers loot onto the floor if the furniture it was standing on has gone.</summary>

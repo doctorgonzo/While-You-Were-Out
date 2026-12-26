@@ -445,7 +445,7 @@ namespace WhileYouWereOut.Rules
             ("holding_bench", -5.4f, -21.4f, 180, 0),
             ("sign_days", -5, -21.12f, 180, 2.3f),
             ("sign_escape_sign_out", 3, -21.12f, 180, 1.6f),
-            ("dispatch_desk", 6.5f, -25.5f, 180, 0),
+            ("dispatch_desk", 6.5f, -25.5f, 0, 0),
             ("infirmary_bed", 14.5f, -14, 90, 0),
             ("infirmary_bed", 14.5f, -11.6f, 90, 0),
             ("infirmary_bed", 14.5f, -9.2f, 90, 0),

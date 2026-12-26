@@ -213,7 +213,6 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The newspaper off your doorstep. (0.8.10)</summary>
         public NewspaperScreen Paper { get; private set; }
-        Transform _paper;
         float _nextPaper;
 
         /// <summary>Something on screen needs the pointer.</summary>
@@ -246,7 +245,6 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
-            if (_paper) Destroy(_paper.gameObject);
             if (_drone) Destroy(_drone.gameObject);
             if (_wagon) Destroy(_wagon.gameObject);
             if (InCopCar && _street && _street.Life) _street.Life.RidingIn = 0;
@@ -822,7 +820,7 @@ namespace WhileYouWereOut.Play
                 Destroy(Paper.gameObject);
                 Paper = null;
             }
-            if (Home != null && Time.time > _nextPaper) (_nextPaper, _paper) = (Time.time + 3, NewspaperScreen.Deliver(_street, _paper));
+            if (Home != null && Time.time > _nextPaper) (_nextPaper, _street.Newspaper) = (Time.time + 3, NewspaperScreen.Deliver(_street, _street.Newspaper));
             if (CrewUp)
             {
                 if (!CrewUp.Done) return;
@@ -1142,7 +1140,7 @@ namespace WhileYouWereOut.Play
             }
             if (UseCans(input, here, them == 0 && pressed, dt)) return;
             if (Spray(input, dt) || Scrub(input, dt)) return;
-            if (_paper && Vector3.Distance(Eyes.transform.position, _paper.position) < 2.6f && Vector3.Angle(Eyes.transform.forward, _paper.position - Eyes.transform.position) < 12)
+            if (_street.Newspaper is { } paper && paper && Vector3.Distance(Eyes.transform.position, paper.position) < 2.6f && Vector3.Angle(Eyes.transform.forward, paper.position - Eyes.transform.position) < 12)
             {
                 Prompt = "Read the paper";
                 if (input.Use) Paper = NewspaperScreen.Open(Home);

@@ -577,6 +577,7 @@ namespace WhileYouWereOut.Play
             BreakIn = mine.Job;
             BreakIn.StartHour = walkedIn?.hour ?? Hour;
             BreakIn.StartedAt = TownTime;
+            if (walkedIn == null && mine.Dog is { IsHere: true } dog) BreakIn.DogComesFrom(dog.State); // a server says where it is if there's a burglar
             BreakIn.Disarmed = _house.HasAlarmPanel && (walkedIn?.disarmed ?? _home?.Disarmed ?? _offlineDisarmed);
             View = mine.View;
             var built = (EntityState[])BreakIn.States.Clone(); // before hearing what a burglar's done
@@ -845,6 +846,7 @@ namespace WhileYouWereOut.Play
             _visit = null;
             if (_home != null) Street.Mine.House = _home.House;
             _offlineDisarmed = BreakIn.Disarmed;
+            if (BreakIn.HasDog && BreakIn.IsDogHere) Street.LeaveDog(Street.Mine, BreakIn.Dog);
             var here = at ?? new StreetPlayer.Pose { At = Street.transform.InverseTransformPoint(Player.transform.position), Yaw = Player.Yaw - Street.Turn, Pitch = Player.Pitch };
             Destroy(_atHome.gameObject);
             (Player, _atHome, View, _alarmLog) = (null, null, null, null);
@@ -2194,6 +2196,7 @@ namespace WhileYouWereOut.Play
             bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
             bool leftBehind = _job != null && _job.WasLeft, back = _job != null && _job.ComesBack; // dead, and going back in with the crew
             if (_home != null && BreakIn.Outcome == Outcome.Died && !leftBehind && !back) lot.Close(true, ours ? StandIns.ReopensAfter : 0); // cleaning it out doesn't close it any more (Issue 34)
+            if (BreakIn.HasDog && BreakIn.IsDogHere) Street.LeaveDog(lot, BreakIn.Dog);
             _robbing = null;
             StopFollowing();
             _jobVan?.End();

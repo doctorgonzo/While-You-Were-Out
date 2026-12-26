@@ -447,4 +447,47 @@ public sealed class HouseTests
             Assert.That(Catalog.All.Select(c => c.Id), Is.Unique);
         });
     }
+
+    /// <summary>A poster as wide as the wall between two others used to go right into the corner.</summary>
+    [Test]
+    public void NothingHungUpEndsUpInTheNextWall()
+    {
+        var house = new HouseLayout();
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) house.Floors.Add(new Tile(x, z));
+        for (int i = 0; i < 4; i++)
+        {
+            house.Edges.AddRange(new[] { new Edge(i, 0, true, EdgeKind.Wall), new Edge(i, 4, true, i == 2 ? EdgeKind.Window : EdgeKind.Wall), new Edge(0, i, false, EdgeKind.Wall), new Edge(4, i, false, EdgeKind.Wall) });
+        }
+        house.Settle();
+        (bool fits, Vector3 at) Hang(float x, float z, float yaw, float wide, params (Vector3, float)[] others)
+        {
+            var at = new Vector3(x, 1.5f, z);
+            return (HouseRules.FitOnWall(house, ref at, yaw, wide, others), at);
+        }
+        void At((bool fits, Vector3 at) got, float x, float z)
+        {
+            Assert.That(got.fits);
+            Assert.That(Vector3.Distance(got.at, new Vector3(x, 1.5f, z)), Is.LessThan(0.002f), got.at.ToString());
+        }
+        At(Hang(0.5f, 0.1f, 0, 1), 0.6f, 0.1f); // the snek poster, in either corner of every wall
+        At(Hang(3.5f, 0.1f, 0, 1), 3.4f, 0.1f);
+        At(Hang(0.1f, 0.5f, 90, 1), 0.1f, 0.6f);
+        At(Hang(3.9f, 3.5f, 270, 1), 3.9f, 3.4f);
+        At(Hang(1.5f, 0.1f, 0, 1), 1.5f, 0.1f); // it's fine where it is
+        At(Hang(0.5f, 0.1f, 0, 3), 1.6f, 0.1f);
+        At(Hang(1.5f, 3.9f, 180, 1.18f), 1.41f, 3.9f); // and not over the window
+        Assert.That(Hang(3.5f, 3.9f, 180, 1).fits, Is.False, "there's a window on one side, and a wall on the other");
+        At(Hang(1.5f, 0.1f, 0, 1, (new Vector3(0.6f, 1.5f, 0.1f), 1)), 1.6f, 0.1f); // next to another
+        Assert.That(Hang(1.5f, 0.1f, 0, 1, (new Vector3(1.5f, 1.5f, 0.1f), 1)).fits, Is.False, "on top of another");
+        house.Edges.Add(new Edge(2, 0, false, EdgeKind.Doorway));
+        At(Hang(1.5f, 0.1f, 0, 1), 1.4f, 0.1f); // a wall in the middle of the room
+        At(Hang(1.5f, -0.1f, 180, 1), 1.5f, -0.1f); // which isn't there on the outside
+
+        Catalog.Find(Catalog.Snek).Place(house, new Vector3(0.5f, 1.5f, 0.1f), 0);
+        HouseRules.Tidy(house);
+        Assert.That(house.Furniture.Single(f => f.Id == Catalog.Snek).Position.X, Is.EqualTo(0.6f).Within(0.002f), "the ones that are up already, too");
+        string once = HouseFile.Write(house);
+        HouseRules.Tidy(house);
+        Assert.That(HouseFile.Write(house), Is.EqualTo(once));
+    }
 }

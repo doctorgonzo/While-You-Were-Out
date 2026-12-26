@@ -116,6 +116,7 @@ public sealed partial class Walls
     {
         (_database, _accounts, _houses, _walkers, _money, _hideouts, _cards, _robberies, _evidence) = (database, accounts, houses, walkers, money, hideouts, cards, robberies, evidence);
         evidence.Late = LateBy;
+        walkers.LayoutOn = LayoutOf;
         evidence.Loud = account => Ring(account, anywhere: true);
         database.Run("SELECT id, lot, piece, x, y, z, yaw, scale, inside, account, owner, at FROM graffiti WHERE NOT gone", c =>
         {

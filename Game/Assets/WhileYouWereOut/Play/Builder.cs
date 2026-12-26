@@ -939,7 +939,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A spot on the wall you're pointing at.</summary>
-        bool OnWall(float height, out Vector3 at, out float yaw, EdgeKind kind = EdgeKind.Wall)
+        bool OnWall(float height, out Vector3 at, out float yaw, EdgeKind kind = EdgeKind.Wall, Catalog item = null)
         {
             bool wall = PointedWall(kind, height == CameraHeight, out var edge, out var normal);
             if (!wall)
@@ -950,12 +950,21 @@ namespace WhileYouWereOut.Play
             var center = edge.Center.ToUnity();
             at = center + normal * 0.1f + Vector3.up * height;
             yaw = Mathf.Repeat(Mathf.Atan2(normal.x, normal.z) * Mathf.Rad2Deg, 360);
+            bool narrow = false, full = false;
+            if (wall && item != null)
+            {
+                var (fits, clear, y) = (at.ToRules(), at.ToRules(), at.y);
+                narrow = !HouseRules.FitOnWall(House, ref fits, yaw, item.Box.X);
+                full = !narrow && !HouseRules.FitOnWall(House, ref clear, yaw, item.Box.X, House.Loot.Where(l => l.OnWall && !l.InVault && l.Inside == null).Cast<Placed>().Concat(House.Furniture.Where(Hangs))
+                    .Where(p => Mathf.Abs(p.Position.Y - y) < (p.Box.Y + item.Box.Y) / 2).Select(p => (p.Position, p.Box.X)));
+                if (!narrow) at = (full ? fits : clear).ToUnity();
+            }
             var spot = at;
-            bool taken = House.Cameras.Select(c => c.Mount).Concat(House.Gears.Select(g => g.Mount)).Concat(House.Loot.Where(l => l.OnWall).Select(l => l.Position))
+            bool taken = full || House.Cameras.Select(c => c.Mount).Concat(House.Gears.Select(g => g.Mount)).Concat(House.Loot.Where(l => l.OnWall).Select(l => l.Position))
                 .Concat(House.Furniture.Where(Hangs).Select(f => f.Position))
                 .Append(House.HasAlarmPanel ? House.AlarmPanel : new System.Numerics.Vector3(0, -99, 0))
                 .Any(p => Vector3.Distance(p.ToUnity(), spot) < 0.5f);
-            _why = !wall ? !_onLot ? "That's off your property" : kind == EdgeKind.Window ? "There's no window there. Point at one" : "There's no wall there. Point at one" : taken ? "Something's already hanging there" : null;
+            _why = !wall ? !_onLot ? "That's off your property" : kind == EdgeKind.Window ? "There's no window there. Point at one" : "There's no wall there. Point at one" : narrow ? "It's too wide for that bit of wall" : taken ? "Something's already hanging there" : null;
             return _why == null;
         }
 
@@ -975,7 +984,7 @@ namespace WhileYouWereOut.Play
 
         bool PlaceFor(Catalog item, out Vector3 at, out float yaw)
         {
-            if (item.OnWall) return OnWall(item.HangsAt, out at, out yaw);
+            if (item.OnWall) return OnWall(item.HangsAt, out at, out yaw, item: item);
             if (item.OnWindow) return OnWall(MountHeight, out at, out yaw, EdgeKind.Window);
             yaw = _turn * (item.IsLoot ? 45 : 90) % 360;
             float snap = item.IsLoot ? 0.05f : 0.25f;

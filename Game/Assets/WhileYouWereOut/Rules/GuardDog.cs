@@ -94,6 +94,13 @@ namespace WhileYouWereOut.Rules
             Think(Living ? DogMind.Greet : DogMind.Round);
         }
 
+        /// <summary>Whoever lives here has just walked in, and it's wherever it was when they were outside. Before any doors are opened, or its day would be another one.</summary>
+        public void DogComesFrom(EntityState dog)
+        {
+            if (!_dogOut) LetDogOut();
+            if (HasDog) States[DogId] = dog;
+        }
+
         float DogTime => ShiftTime(StartHour ?? 2) + Time;
 
         void Think(DogMind mind)

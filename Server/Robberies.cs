@@ -228,6 +228,18 @@ public sealed partial class Robberies : BackgroundService
         }
     }
 
+    /// <summary>The dogs in houses that are being robbed, for anybody out on the street.</summary>
+    IEnumerable<(int lot, EntityState dog)> DogsOnJobs()
+    {
+        foreach (var one in _jobs.Values.Where(j => !j.Ended && !j.Customer).Concat(_live.Values.Select(l => l.job)).Where(j => !j.AtOnce && j.Referee.Job is { HasDog: true, Proving: false }).DistinctBy(j => j.Referee.Job))
+        {
+            var job = one.Referee.Job;
+            EntityState dog;
+            lock (job) dog = job.Dog;
+            if ((dog.State & (int)RobberFlags.Absent) == 0) yield return (one.Lot, dog);
+        }
+    }
+
     /// <summary>The houses with a neighbor at the window, because of whatever's going on by them. Never changed, only swapped for another.</summary>
     volatile int[] _lookingOut = [];
     public int[] LookingOutNow() => _lookingOut;
@@ -292,6 +304,7 @@ public sealed partial class Robberies : BackgroundService
         walkers.Police = PoliceOut;
         (walkers.ArrestedOn, walkers.TakePoliceCar) = (account => Losing(account)?.Lot ?? -1, TakePoliceCar);
         walkers.ResidentsOut = ResidentsOut;
+        walkers.DogsOnJobs = DogsOnJobs;
         _trouble = new Trouble(database);
         walkers.IsShopping = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended && j.Customer);
         walkers.CameOnFoot = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended && j.Referee.Job.Robbers[j.Referee.Robber].OnFoot);

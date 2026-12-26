@@ -640,6 +640,172 @@ public sealed class PlayTests
         Assert.AreNotEqual(0, _game.BreakIn.StateOf(EntityKind.Door, _door), "the door never opened");
     }
 
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheDogAndTheNewspaperAreStillThereThroughYourDoor()
+    {
+        var plan = Enumerable.Range(0, 240).Select(i => StandIns.For(i)).First(h => h.DogHome?.Id == Dogs.House && h.Business == null);
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => true, vanOutside: false, mine: plan);
+        var street = _game.Street;
+        street.Newspaper = NewspaperScreen.Deliver(street, street.Newspaper);
+        Assert.IsTrue(street.Newspaper, "no newspaper");
+        yield return Until(() => _lot.Dog is { IsHere: true } && _lot.View.DogIsOut, 5);
+        Assert.IsTrue(_lot.View.DogIsOut, "no dog in the yard");
+
+        var paper = street.Newspaper;
+        Vector3? Dog() => _lot.View && _lot.View.DogsHead is { } head ? street.transform.InverseTransformPoint(head) : (Vector3?)null;
+        var last = Dog().Value;
+        float hop = 0;
+        int gone = 0;
+        IEnumerator Watch(System.Func<bool> until, float seconds)
+        {
+            for (float end = Time.time + seconds; Time.time < end && !until();)
+            {
+                yield return null; // there's no end of the frame without a window
+                Assert.IsTrue(paper && paper.gameObject.activeInHierarchy, "the newspaper's gone");
+                if (Dog() is not { } now)
+                {
+                    gone++;
+                    continue;
+                }
+                float hopped = Vector3.Distance(now, last) - 3 * Time.deltaTime;
+                (hop, last) = (Mathf.Max(hop, hopped), now);
+            }
+        }
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Watch(() => _game.Walker && _game.Walker.Prompt == "Open", 10);
+        hands.Now.Move.Direction = Vector2.zero;
+        hands.Now.Use = true;
+        yield return Watch(() => _game.Player, 15);
+        Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
+        yield return Watch(() => false, 2);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Watch(() => _game.BreakIn.House.IsInside(_game.Player.Spot), 6);
+        yield return Watch(() => false, 0.5f);
+        // It's shut itself behind them, so they turn round and open it again.
+        hands.Now.Move.Direction = Vector2.zero;
+        yield return Watch(() => false, 1);
+        hands.Now.Turn = new Vector2(180, 0);
+        yield return null;
+        hands.Now.Turn = Vector2.zero;
+        int front = _game.BreakIn.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+        for (int i = 0; i < 20 && !_game.BreakIn.IsOpen(front); i++)
+        {
+            hands.Now.Move.Direction = Vector2.up * (i % 2);
+            hands.Now.Use = true;
+            yield return Watch(() => _game.BreakIn.IsOpen(front), 0.3f);
+        }
+        Assert.IsTrue(_game.BreakIn.IsOpen(front), "they can't open their own door from inside");
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Watch(() => _game.Walker, 10);
+        Assert.IsTrue(_game.Walker, "they never got back out");
+        yield return Watch(() => false, 1);
+        hands.Now.Move.Direction = Vector2.zero;
+        yield return Watch(() => false, 4); // the house is put up again behind them
+        Debug.Log($"dog-at-door: gone for {gone} frames, hop {hop:0.00} m");
+        Assert.AreEqual(0, gone, "frames without the dog");
+        Assert.Less(hop, 0.4f, "the dog jumped");
+        Assert.AreSame(paper, street.Newspaper);
+    }
+
+    /// <summary>A poster in a corner, the sergeant's desk, and the shopping carts outside a shop.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator PostersDesksAndCartsAreTheRightWayRound()
+    {
+        var plan = StandIns.For(4);
+        FurnitureDef poster = null;
+        foreach (var e in plan.Edges.Where(e => e.IsWall && e.Y == 0).ToList())
+            foreach (int side in new[] { 1, -1 })
+            {
+                var out_ = e.Normal * side;
+                var middle = e.Center + out_ * 0.1f + System.Numerics.Vector3.UnitY * 1.5f;
+                float yaw = Mathf.Repeat(Mathf.Atan2(out_.X, out_.Z) * Mathf.Rad2Deg, 360);
+                var fits = middle;
+                if (poster != null || !plan.IsInside(middle + out_ * 1.5f) || !HouseRules.FitOnWall(plan, ref fits, yaw, 1) || (fits - middle).Length() < 0.05f) continue;
+                if (plan.Furniture.Any(f => (f.Position - middle).Length() < 2) || plan.Loot.Any(l => (l.Position - middle).Length() < 2)) continue;
+                int before = plan.Furniture.Count;
+                Catalog.Find(Catalog.Snek).Place(plan, middle, yaw);
+                poster = plan.Furniture[before];
+            }
+        Assert.IsNotNull(poster, "no corner to hang it in");
+        var hung = poster.Position;
+        HouseRules.Tidy(plan);
+        Assert.Greater((poster.Position - hung).Length(), 0.05f, "it's still in the wall");
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: plan);
+        var street = _game.Street;
+        var eyes = new GameObject("Eyes").AddComponent<Camera>();
+        _made.Add(eyes.gameObject);
+        eyes.CopyFrom(_game.Walker.Eyes);
+        eyes.enabled = false;
+        void Look(Vector3 from, Vector3 to, string name)
+        {
+            eyes.transform.position = street.transform.TransformPoint(from);
+            eyes.transform.LookAt(street.transform.TransformPoint(to));
+            Shoot(eyes, name);
+        }
+        Vector3 Hung(Vector3 off) => _lot.ToStreet(poster.Position.ToUnity() + Quaternion.Euler(0, poster.Yaw, 0) * off);
+        Look(Hung(new Vector3(0.3f, 0.1f, 1.4f)), Hung(Vector3.zero), "look-poster");
+
+        var cart = new GameObject("Cart").transform;
+        _made.Add(cart.gameObject);
+        cart.SetParent(street.transform, false);
+        cart.localPosition = Vector3.ProjectOnPlane(_game.Walker.Feet, Vector3.up);
+        const System.Reflection.BindingFlags inner = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        var model = (GameObject)typeof(HouseView).GetMethod("Model", inner, null, new[] { typeof(string) }, null).Invoke(null, new object[] { "shopping_cart" });
+        typeof(HouseView).GetMethods(inner).First(m => m.Name == "AddModel").Invoke(null, new object[] { model, cart, Vector3.zero, Color.white, null });
+        Look(cart.localPosition + new Vector3(1.4f, 1.6f, 1.4f), cart.localPosition + Vector3.up * 0.6f, "look-cart");
+
+        var desk = new Vector3(Jail.Building.Middle.X + 6.5f, 0, Jail.Building.Middle.Y - 25.5f);
+        for (int i = 0; i < 30; i++)
+        {
+            street.Station.Mind(desk, false);
+            yield return null;
+        }
+        street.Station.Mind(desk, false);
+        Look(desk + new Vector3(1.8f, 1.7f, -2.5f), desk + Vector3.up, "look-desk-visitor");
+        Look(desk + new Vector3(-1.8f, 1.9f, 2.2f), desk + Vector3.up * 0.9f, "look-desk-sergeant");
+        var panel = JailPlan.Furniture.Single(f => f.model == "dispatch_desk");
+        Assert.AreEqual(0, panel.yaw, "its buttons are for whoever's behind it");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator ADogSomebodyElseHasIsWhereTheySayItIs()
+    {
+        bool HasDog(Neighborhood.Lot l) => l.House.DogHome?.Id == Dogs.House && l.House.Business == null;
+        yield return OnTheStreet(new Hands(), HasDog, vanOutside: true);
+        var street = _game.Street;
+        yield return Until(() => _lot.Dog is { IsHere: true } && _lot.View.DogIsOut, 5);
+        Assert.IsTrue(_lot.View.DogIsOut, "no dog in the yard");
+        int number = street.NumberOf(_lot);
+        var from = _lot.Dog.State.Position;
+        void Tell(System.Numerics.Vector3 at, bool hidden) => street.Hear(new[] { new OnlineHouse.DogOutText { lot = number, x = at.X, y = at.Y, z = at.Z, yaw = 90, state = (int)DogMode.Walking, hidden = hidden } });
+        var to = from;
+        for (float t = 0; t < 2; t += Time.deltaTime)
+        {
+            to = from + new System.Numerics.Vector3(Mathf.Min(t, 1.5f), 0, 0);
+            Tell(to, false);
+            yield return null;
+            Assert.Less((_lot.Dog.State.Position - to).Length(), 0.8f, "it isn't where they have it");
+        }
+        Assert.Less((_lot.Dog.State.Position - to).Length(), 0.1f);
+        Tell(default, true);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(_lot.View.DogIsOut, "it's indoors, where nobody out here could see it");
+        Tell(to, false);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(_lot.View.DogIsOut);
+        street.Hear((OnlineHouse.DogOutText[])null);
+        var last = _lot.Dog.State.Position;
+        for (float t = 0; t < 3; t += Time.deltaTime)
+        {
+            yield return null;
+            Assert.Less((_lot.Dog.State.Position - last).Length(), 2.5f * Time.deltaTime + 0.05f, "it jumped back");
+            last = _lot.Dog.State.Position;
+        }
+    }
+
     /// <summary>
     /// Draws what goes on the screen over a picture. With no window Unity never calls OnGUI, so this starts and ends the drawing itself,
     /// the way it does for OnGUI.

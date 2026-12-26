@@ -64,7 +64,7 @@ namespace WhileYouWereOut.Rules
         bool IsStuck => IsDown || Grabbed && !Visiting || Me.Seat >= 0;
 
         Solids _lazySolids;
-        Solids Solid => _lazySolids ??= new Solids(this);
+        internal Solids Solid => _lazySolids ??= new Solids(this);
 
         float _grabbedAt = -1, _shovedAt = -99, _otherDownUntil, _otherBreath, _loud, _otherLoud;
         bool _otherCrushed;

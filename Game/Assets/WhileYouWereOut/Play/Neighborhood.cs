@@ -30,6 +30,7 @@ namespace WhileYouWereOut.Play
             internal ResidentOnCall OnCall;
             /// <summary>The dog here, as anybody out on the street finds it. Null if there's none, or it isn't up.</summary>
             public DogOutside Dog { get; internal set; }
+            internal OnlineHouse.DogOutText ToldDog; // where it is, if somebody else's game has it
             public bool IsMine, CanRob, HasSign, Taped, Insured;
             /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
             public bool Crossed;
@@ -392,6 +393,26 @@ namespace WhileYouWereOut.Play
         public void HearLooking(int[] lots)
         {
             for (int i = 0; i < _lots.Count; i++) _lots[i].LooksOut = lots != null && System.Array.IndexOf(lots, i) >= 0;
+        }
+
+        /// <summary>Whose dogs somebody else's game has.</summary>
+        public void Hear(OnlineHouse.DogOutText[] dogs)
+        {
+            for (int i = 0; i < _lots.Count; i++) _lots[i].ToldDog = dogs == null ? null : System.Array.Find(dogs, d => d.lot == i);
+        }
+
+        /// <summary>The nearest dog that's stopped for you, or is on its way back to its day, for everybody else. The lot is one more, so 0 is none.</summary>
+        public (int yard, string dog) DogToTell(Vector3 here)
+        {
+            int best = -1;
+            float nearest = 40;
+            for (int i = 0; i < _lots.Count; i++)
+            {
+                if (_lots[i] == _within || _lots[i].Dog is not { IsOff: true } dog) continue;
+                float away = Vector3.Distance(_lots[i].ToStreet(dog.State.Position.ToUnity()), here);
+                if (away < nearest) (best, nearest) = (i, away);
+            }
+            return best < 0 ? (0, null) : (best + 1, _lots[best].Dog.Text);
         }
 
         /// <summary>Turns on people's sprinklers, and notes whose houses look different by now.</summary>
@@ -784,6 +805,7 @@ namespace WhileYouWereOut.Play
             Winter.Dress(lot.View.transform, lot.House, _lots.IndexOf(lot), lot.Neighbor == null && !lot.IsMine, System.DateTime.UtcNow);
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
+            if (lot != _within && lot.Dog is { IsHere: true } dog) view.ShowDog(dog.State, 0, dog.Petted); // it was there a moment ago
             lot.View.Robber.gameObject.SetActive(false);
             Physics.SyncTransforms();
             _nextLook = 0;
@@ -879,6 +901,15 @@ namespace WhileYouWereOut.Play
         /// <summary>The lot you're in, or null out on the street.</summary>
         public Lot Within => _within;
 
+        /// <summary>You're on your way out, and the dog's right here. It goes back to what it'd be doing from there.</summary>
+        public void LeaveDog(Lot lot, EntityState dog)
+        {
+            if (lot.DogsDay is { } day) lot.Dog = new DogOutside(day, lot.House, dog);
+        }
+
+        /// <summary>The one on your doorstep. It's the street's, so it's still there while you're indoors.</summary>
+        public Transform Newspaper { get; set; }
+
         /// <summary>You're going into this one, or null for back outside. The street stays where it is. (docs/plan-seamless.md, step 3a)</summary>
         public void Enter(Lot lot)
         {
@@ -949,6 +980,8 @@ namespace WhileYouWereOut.Play
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
                     if (lot.Dog?.Round != day) lot.Dog = lot.Dog?.On(day) ?? new DogOutside(day); // still as far behind as it was (Issue 92)
+                    if (lot.ToldDog is { } told) lot.Dog.Follow(new EntityState { Position = new System.Numerics.Vector3(told.x, told.y, told.z), Yaw = told.yaw, State = told.state }, told.hidden);
+                    else lot.Dog.LetGo(lot.House);
                     var dog = lot.Dog.Run(BreakIn.ShiftTime(hour), near && lot.House.Business?.IsOpenAt(hour) != true, dt);
                     // The phone's ringing in there. One that's on its way somewhere barks as it goes.
                     bool barks = false;

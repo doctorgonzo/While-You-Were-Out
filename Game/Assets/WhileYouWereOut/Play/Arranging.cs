@@ -206,8 +206,9 @@ namespace WhileYouWereOut.Play
             at.y = Mathf.Clamp(at.y, floor + Lowest + tall, floor + Highest - tall);
             if (!HouseRules.TryGetEdgeBehind(House, at.ToRules(), yaw, EdgeKind.Wall, out var edge)) return false;
             at += outward * (WallFace - Vector3.Dot(at - edge.Center.ToUnity(), outward)); // right up against it
-            foreach (int end in new[] { -1, 1 })
-                if (!HouseRules.TryGetEdgeBehind(House, (at + aside * end * (loot.Box.X / 2 - 0.02f)).ToRules(), yaw, EdgeKind.Wall, out _)) return false;
+            var fits = at.ToRules();
+            if (!HouseRules.FitOnWall(House, ref fits, yaw, loot.Box.X)) return false;
+            at = fits.ToUnity();
 
             var spot = at;
             bool Hits(System.Numerics.Vector3 other, float wide, float high)
