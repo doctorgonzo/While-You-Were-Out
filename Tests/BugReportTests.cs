@@ -63,6 +63,25 @@ public sealed class BugReportTests
     }
 
     [Test]
+    public void TheAdminWindowReadsTheOnesThatAreWaiting()
+    {
+        using var server = new TestServer();
+        Assert.That(Send(server, "It fell over", server.Join("Finder").Token, [Picture]).status, Is.EqualTo(204));
+        (int status, string said) Ask(string path, bool admin = true)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + path);
+            if (admin) ask.Headers.Add("X-WYWO-Admin", "1");
+            using var reply = server.Http.Send(ask);
+            return ((int)reply.StatusCode, reply.Content.ReadAsStringAsync().Result);
+        }
+        string name = JsonDocument.Parse(Ask("/admin/bugs").said).RootElement.GetProperty("names").EnumerateArray().Single().GetString();
+        Assert.That(name, Is.EqualTo(Path.GetFileName(Pages(server).Single())));
+        Assert.That(Ask("/admin/bugs/" + name), Is.EqualTo((200, File.ReadAllText(Pages(server).Single()))));
+        Assert.That(Ask($"/admin/bugs/{name}?top=1").said, Has.Length.EqualTo(32 * 1024).And.Contains("It fell over").And.Contains("Finder, account #"));
+        Assert.That(new[] { Ask("/admin/bugs", false), Ask("/admin/bugs/" + name, false), Ask("/admin/bugs/..%2Fgame.db"), Ask("/admin/bugs/bug-20260101-000000-1-00000000.html") }.Select(r => r.status), Is.All.EqualTo(404));
+    }
+
+    [Test]
     public void DeletingAnAccountTakesItsWaitingBugReports()
     {
         using var server = new TestServer();

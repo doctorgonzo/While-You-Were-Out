@@ -86,6 +86,28 @@ public sealed partial class BugReports(string folder, Accounts accounts)
         }
     }
 
+    const int Top = 32 * 1024; // as far as what they wrote, and the start of the video
+
+    /// <summary>The ones that haven't gone home yet, for the admin window.</summary>
+    public string[] Waiting() => Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "bug-*.html").Select(f => Path.GetFileName(f)).Where(f => IsOurs().IsMatch(f))] : [];
+
+    /// <summary>One of them, or just the top of it. Null if it's gone home, or never was one.</summary>
+    public byte[]? Read(string name, bool top)
+    {
+        if (!IsOurs().IsMatch(name)) return null;
+        try
+        {
+            using var file = new FileStream(Path.Combine(folder, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[top ? Math.Min(file.Length, Top) : file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     long Kept() => Directory.Exists(folder) ? new DirectoryInfo(folder).GetFiles("bug-*").Sum(f => f.Length) : 0;
 
     static async Task<byte[]?> Read(IFormFile file, int most)

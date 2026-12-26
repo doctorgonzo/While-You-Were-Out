@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Countries countries, Crews crews, Walkers walkers, Leaving leaving, Complaints complaints)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Countries countries, Crews crews, Walkers walkers, Leaving leaving, Complaints complaints, BugReports bugs)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -88,6 +88,21 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
             return Results.Ok(new { reports = complaints.Waiting() });
         });
         app.MapPost("/admin/reports/done", (HttpContext context, IdIn given) => !Allowed(context) ? Results.NotFound() : complaints.Finish(given.Id) ? Results.NoContent() : Results.BadRequest("There's no report like that."));
+        // Bugs players have written in about that are still here. The ones that have gone home come from bugs-at-home.ps1, which answers the same way.
+        app.MapGet("/admin/bugs", (HttpContext context) =>
+        {
+            if (!Allowed(context)) return Results.NotFound();
+            Terminal.NoRequestLine(context);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { names = bugs.Waiting() });
+        });
+        app.MapGet("/admin/bugs/{name}", (HttpContext context, string name, int? top) =>
+        {
+            if (!Allowed(context) || bugs.Read(name, top == 1) is not { } page) return Results.NotFound();
+            Terminal.NoRequestLine(context);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Bytes(page, "text/html; charset=utf-8");
+        });
     }
 
     static bool Allowed(HttpContext context, bool asking = true) => Town.IsThisPc(context) && (!asking || context.Request.Headers[Header] == "1");

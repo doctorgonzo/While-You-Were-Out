@@ -218,6 +218,9 @@ server crash reports go to. [BugReports.cs](BugReports.cs) makes each one into a
 hourly `-Copy`, brings them to `While You Were Out bug reports` in your user folder, or wherever `"bugs"` in `cloud.json` says, and then
 takes them off the machine.
 
+The admin window's Bugs tab shows the ones still waiting there as they come in, together with the ones in that folder, which
+[bugs-at-home.ps1](bugs-at-home.ps1) reads out to it while the window's open.
+
 - The name on one is whoever the server says was signed in. Everything else is only the sender's word.
 - The pages can't run or load anything, whatever somebody writes in one.
 - Six an hour from one address, 60 an hour from everybody, and 1 GB waiting at most.

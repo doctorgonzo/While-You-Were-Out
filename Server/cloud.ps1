@@ -71,8 +71,9 @@ function Use-Way([int]$port, [scriptblock]$do) {
 }
 # Each report is one page, made by BugReports.cs. It's only taken off the machine once it's here and it's the same. They have players' screens in them, so
 # they go in a folder of their own outside OneDrive, unless cloud.json says where to keep "bugs".
+function Get-BugsFolder { if ($cloud.bugs) { [Environment]::ExpandEnvironmentVariables($cloud.bugs) } else { Join-Path $env:USERPROFILE 'While You Were Out bug reports' } }
 function Get-Bugs {
-    $home_ = if ($cloud.bugs) { [Environment]::ExpandEnvironmentVariables($cloud.bugs) } else { Join-Path $env:USERPROFILE 'While You Were Out bug reports' }
+    $home_ = Get-BugsFolder
     New-Item -ItemType Directory -Force $home_ | Out-Null
     $there = '/var/lib/wywo/data/bugs'; $new = 0
     foreach ($line in @(Invoke-There "if [ -d $there ]; then find $there -maxdepth 1 -type f -name 'bug-*.html' -exec sha256sum {} +; fi")) {
@@ -109,9 +110,18 @@ elseif ($Setup) {
 elseif ($Admin) {
     $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $edge) { throw 'This needs Microsoft Edge.' }
-    Use-Way 5181 {
-        Start-Process -FilePath $edge -Wait -ArgumentList '--app=http://localhost:5181/admin', '--window-size=1100,780', "--user-data-dir=`"$env:LOCALAPPDATA\WhileYouWereOut\cloud-admin-window`"", '--no-first-run'
-    }
+    # The bug reports that have come home are on this PC, so its Bugs tab gets those from here. (bugs-at-home.ps1)
+    $listener = New-Object System.Net.HttpListener; $listener.Prefixes.Add('http://localhost:5183/')
+    $home_ = Get-BugsFolder; $page = 'http://localhost:5181'; $url = "$page/admin"; $reads = $null
+    try {
+        $listener.Start()
+        $reads = [PowerShell]::Create().AddScript([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bugs-at-home.ps1'))).AddArgument($listener).AddArgument($home_).AddArgument($page)
+        [void]$reads.BeginInvoke(); $url += '?home=5183'
+    } catch { Write-Host "The Bugs tab won't have the ones on this PC: $($_.Exception.Message)" }
+    try { Use-Way 5181 {
+        Start-Process -FilePath $edge -Wait -ArgumentList "--app=$url", '--window-size=1100,780', "--user-data-dir=`"$env:LOCALAPPDATA\WhileYouWereOut\cloud-admin-window`"", '--no-first-run'
+    } }
+    finally { $listener.Close(); if ($reads) { $reads.Dispose() } }
 }
 elseif ($Bots) {
     Use-Way 5182 {
