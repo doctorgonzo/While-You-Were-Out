@@ -290,13 +290,13 @@ namespace WhileYouWereOut.Play
         {
             var came = _first.WhoCame(_house, Hour);
             var house = _house;
-            ClearAway();
+            LeaveStreet();
             SetDaylight(false);
             var job = new BreakIn(house) { StartHour = came.Job.StartHour };
             View = HouseView.Build(job, burglar: Outfits.OnJob(null));
             View.Show(job.States);
             Tapes = TapeScreen.Open(View, house, (EntityState[])job.States.Clone(), came.Tapes, came.Job.Log, new List<LootDef>(), came.Caught ? "Your house got one." : "Someone's been here.", job.ClockAt, true);
-            Tapes.Address = Street?.Mine?.Address;
+            Tapes.Address = (Street ? Street : _kept)?.Mine?.Address;
             SetPaused(false);
         }
 
@@ -1025,7 +1025,7 @@ namespace WhileYouWereOut.Play
         void WanderOff()
         {
             _living.Idle = 0;
-            ClearAway();
+            LeaveStreet();
             if (Builder) Destroy(Builder.gameObject);
             Builder = null;
             Notify("You nodded off, so you went out for some air.");
@@ -1137,7 +1137,7 @@ namespace WhileYouWereOut.Play
         /// <summary>One of your tapes, and from there you can go to the one before it or after it.</summary>
         async void PlayTape(OnlineHouse.Taped next)
         {
-            ClearAway();
+            LeaveStreet();
             Wait("Rewinding the tapes...");
             try
             {
@@ -1165,7 +1165,8 @@ namespace WhileYouWereOut.Play
             View.Show(job.States);
             Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
             (Tapes.Who, Tapes.FilmedAt, Tapes.Face, Tapes.Tally) = (found.Who, found.At, found.Face, found.Tally);
-            Tapes.Address = (found.House.Business != null ? Street?.Lots.FirstOrDefault(l => l.IsMyShop) : Street?.Mine)?.Address;
+            var street = Street ? Street : _kept;
+            Tapes.Address = (found.House.Business != null ? street?.Lots.FirstOrDefault(l => l.IsMyShop) : street?.Mine)?.Address;
         }
 
         // A best-of, from more than one tape
@@ -1177,7 +1178,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Goes through the tapes they've kept, picks the best of all of it, and makes a video. The best one's saved for last.</summary>
         async void MakeReel(List<OnlineHouse.Taped> tapes)
         {
-            ClearAway();
+            LeaveStreet();
             Wait("Going through your tapes...");
             try
             {
@@ -1229,23 +1230,28 @@ namespace WhileYouWereOut.Play
             if (_home == null)
             {
                 if (_waitingEyes) StopWaiting();
-                OpenStreet(Builder.Current());
-                if (inside && Homebody.CanLive(Street.Mine.House)) BeginLiving();
+                var mine = Builder.Current();
+                bool in_ = inside && Homebody.CanLive(mine);
+                ReturnToStreet(mine, null, in_);
+                if (in_) BeginLiving();
                 return;
             }
             Wait(inside ? "Going back in..." : "Finding your street...");
             try
             {
                 var plan = await _home.FindStreet();
-                await _home.RefreshPurse();
-                _tapes = await _home.ListTapes();
-                var cased = await _home.FindCased();
+                // The rest don't depend on each other.
+                var (purse, tapes, filmed) = (_home.RefreshPurse(), _home.ListTapes(), _home.FindCased());
+                await System.Threading.Tasks.Task.WhenAll(purse, tapes, filmed);
+                _tapes = await tapes;
+                var cased = await filmed;
                 if (!this || !_waitingEyes) return;
                 StopWaiting();
-                OpenStreet(_home.House, plan);
+                bool living = inside && Homebody.CanLive(_home.House);
+                ReturnToStreet(_home.House, plan, living);
                 foreach (var lot in Street.Lots)
                     if (cased.TryGetValue(Street.NumberOf(lot), out var things)) lot.Filmed.UnionWith(things);
-                if (inside && Homebody.CanLive(_home.House)) BeginLiving();
+                if (living) BeginLiving();
             }
             catch (System.Exception e)
             {
@@ -1258,6 +1264,7 @@ namespace WhileYouWereOut.Play
             _waitingFor = forWhat;
             _retry = null;
             if (_waitingEyes) return;
+            _quietTill = _kept ? Time.unscaledTime + 1 : 0;
             _waitingEyes = new GameObject("Waiting");
             var eyes = _waitingEyes.AddComponent<Camera>();
             eyes.clearFlags = CameraClearFlags.SolidColor;
@@ -1302,13 +1309,56 @@ namespace WhileYouWereOut.Play
             _tapes = new List<OnlineHouse.Taped>(); // the server has them
             PictureFrame.Source = null;
             _who = null;
+            ForgetStreet(); // it was the server's
             StopWaiting();
             GoOutside();
         }
 
-        void OpenStreet(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
+        // The street, while you're building or at the tapes. Street's null then, the same as if there wasn't one. (docs/plan-seamless.md, step 5)
+        Neighborhood _kept;
+        Passersby _keptPassersby;
+        bool _keptWhole; // whether it had the houses whole, for an operator
+        float _quietTill; // nothing's said about waiting for a street that's only being caught up
+
+        void ForgetStreet()
+        {
+            if (_kept) Destroy(_kept.gameObject);
+            (_kept, _keptPassersby) = (null, null);
+        }
+
+        /// <summary>False if there isn't one, or it's not the same street any more.</summary>
+        bool ReopenStreet(HouseLayout mine, OnlineHouse.StreetPlan plan, bool goingIn)
+        {
+            if (!_kept) return false;
+            _kept.Show();
+            if (!_kept.CatchUp(mine, plan, goingIn, _home != null && _home.SeesAll != _keptWhole))
+            {
+                _kept.gameObject.SetActive(false); // Destroy waits for the end of the frame, and there's another going up
+                ForgetStreet();
+                return false;
+            }
+            (Street, Passersby, _kept, _keptPassersby) = (_kept, _keptPassersby, null, null);
+            return true;
+        }
+
+        void OpenStreet(HouseLayout mine, OnlineHouse.StreetPlan plan = null) => ReturnToStreet(mine, plan, false);
+
+        /// <summary>Out on the street, the one that was there before if it can be. GoingIn is when they'll be put inside their house right after.</summary>
+        void ReturnToStreet(HouseLayout mine, OnlineHouse.StreetPlan plan, bool goingIn)
+        {
+            if (!ReopenStreet(mine, plan, goingIn)) BuildStreet(mine, plan);
+            // Out of your own shop is outside your shop, with the van where you left it. (Issue 71)
+            StreetPlayer.Pose? at = null;
+            if (_fromShop is { } shop && plan != null && Street.Lots.FirstOrDefault(l => Street.NumberOf(l) == shop.lot && l.IsMyShop) is { } mineToo)
+                (at, _parked) = (new StreetPlayer.Pose { At = mineToo.Doorstep, Yaw = mineToo.Yaw + 180 }, shop.van);
+            _fromShop = null;
+            GoWalking(null, at);
+        }
+
+        void BuildStreet(HouseLayout mine, OnlineHouse.StreetPlan plan)
         {
             Street = Neighborhood.Open(mine, plan);
+            Street.Stays = true;
             Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
             if (_home != null) Street.Murals = Murals.Open(Street, _home);
             Street.Balls = BallCourts.Open(Street, _home);
@@ -1323,12 +1373,6 @@ namespace WhileYouWereOut.Play
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
             if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing && (!_shopping || _job != null) || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
-            // Out of your own shop is outside your shop, with the van where you left it. (Issue 71)
-            StreetPlayer.Pose? at = null;
-            if (_fromShop is { } shop && plan != null && Street.Lots.FirstOrDefault(l => Street.NumberOf(l) == shop.lot && l.IsMyShop) is { } mineToo)
-                (at, _parked) = (new StreetPlayer.Pose { At = mineToo.Doorstep, Yaw = mineToo.Yaw + 180 }, shop.van);
-            _fromShop = null;
-            GoWalking(null, at);
         }
 
         /// <summary>How it's going with the police who came after your van. (docs/plan-cops.md)</summary>
@@ -1912,7 +1956,7 @@ namespace WhileYouWereOut.Play
                     return;
                 }
                 _fromShop = from; // it got as far as the plans
-                ClearAway();
+                LeaveStreet();
                 GoOutside();
             }
         }
@@ -2614,7 +2658,7 @@ namespace WhileYouWereOut.Play
                 else if (Tapes.WantsOut)
                 {
                     _first?.Watched();
-                    ClearAway();
+                    LeaveStreet();
                     GoOutside(_backTo != null);
                 }
                 else if (Tapes.WantsToBuild && Controls == null) GoBuild();
@@ -2663,6 +2707,8 @@ namespace WhileYouWereOut.Play
                 }
                 return;
             }
+
+            if (!View) return; // between one place and the next
 
             // Somebody's got you, or something has, so the phone's on the floor.
             if (_close is PhoneBook phone && (BreakIn.Over || BreakIn.Grabbed || BreakIn.IsDown))
@@ -3036,14 +3082,14 @@ namespace WhileYouWereOut.Play
 
         void StartOver()
         {
-            ClearAway();
+            LeaveStreet();
             _help = 5;
             BeginBreakIn(false);
         }
 
         void GoBuild()
         {
-            ClearAway();
+            LeaveStreet();
             _ended = -1;
             _curtain = 1;
             OpenBuilder();
@@ -3054,7 +3100,13 @@ namespace WhileYouWereOut.Play
         /// <summary>On the street, your house is somewhere you have to go. Offline it's only ever a key away.</summary>
         bool CanGoBuild => !Builder && _visit == null && !_waitingEyes && Controls == null && (_home == null || _robbing == null && !Walker && !(Tapes && Street == null && _job == null && Surveillance == null));
 
-        void ClearAway()
+        /// <summary>Takes down whatever's up, and the street with it.</summary>
+        void ClearAway() => PutAway(false);
+
+        /// <summary>The same, but the street's only hidden, for when they're back.</summary>
+        void LeaveStreet() => PutAway(true);
+
+        void PutAway(bool keepStreet)
         {
             StayDry(); // until there's a street again
             _bringing = null;
@@ -3074,7 +3126,15 @@ namespace WhileYouWereOut.Play
             if (Surveillance) Destroy(Surveillance.gameObject);
             if (Lookout) Destroy(Lookout.gameObject);
             Lookout = null;
-            if (Street) Destroy(Street.gameObject);
+            if (!keepStreet) ForgetStreet();
+            if (Street && keepStreet && Street.Stays)
+            {
+                ForgetStreet(); // there's never more than the one
+                (_kept, _keptPassersby, _keptWhole) = (Street, Passersby, _home != null && _home.SeesAll);
+                Street.Hide();
+            }
+            else if (Street) Destroy(Street.gameObject);
+            Passersby = null;
             Tapes = null;
             _crossing++; // even if you were indoors
             Walker = null;
@@ -3094,6 +3154,7 @@ namespace WhileYouWereOut.Play
         void OnDestroy()
         {
             ConnectionNote.Waiting = false;
+            ForgetStreet();
             StopFollowing();
             _visit?.Dispose();
             _home?.Dispose();
@@ -3219,6 +3280,7 @@ namespace WhileYouWereOut.Play
 
         void DrawWaiting(float w)
         {
+            if (_retry == null && Time.unscaledTime < _quietTill) return;
             Gui.Text(new Rect(0, 320, w, 34), _waitingFor, 22, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (_retry == null) return;
             Gui.Button(WaitingAt(0), "Try again", 18);
