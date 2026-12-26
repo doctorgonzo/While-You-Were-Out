@@ -1089,7 +1089,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; public int robbed, stopped; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars, robbed, stopped; public bool face, marked; }
-        [Serializable] public sealed class OthersText { public long clock; public int unit; public int[] floors; public HidingText hiding; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public long clock; public int unit; public int[] floors; public HidingText hiding; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; public InCarText ride; }
 
         /// <summary>A basketball: who has it, or how it was last thrown, from the middle of its court. By is whoever that was, and age is how long ago. (Issue 80)</summary>
         [Serializable] public sealed class BallText { public int court, n, holder, by; public float age, x, y, z, wayX, wayY, wayZ; }
@@ -1122,8 +1122,10 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class SprayText { public int key; public TagText tag; public float so, takes; }
         /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street. Calm is only following somebody, and watching is looking at that spot.</summary>
         [Serializable] public sealed class ChaseText { public int id, after; public float late, x, y, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
-        /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over.</summary>
-        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds; }
+        /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over. One with a lot of -1 is taking them to the jail, and has where it set off from and how many seconds ago.</summary>
+        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds; public float fromX, fromZ, so; }
+        /// <summary>The police car you're in the back of, or 0.</summary>
+        [Serializable] public sealed class InCarText { public int id; }
         /// <summary>The neighbors near you, driving and on foot, and everybody else who drives through. (Issue 22)</summary>
         [Serializable] public sealed class TrafficText { public double time; public DriverText[] cars; public WalkerText[] people; }
         /// <summary>Kind is a TripKind and one more. Late is how long it's been held up, and honks and bumps go up by one each time.</summary>
@@ -1159,7 +1161,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class VisitAsked { public int lot; }
         [Serializable] sealed class VisitedText { public string house, damage; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
-        [Serializable] public sealed class MateText { public int key, job; public bool leads, locked; public string name, how, van; public float x, y, z, vanX, vanZ; public int home, lives; } // lives is the lot their house is on, and one more
+        [Serializable] public sealed class MateText { public int key, job, taken; public bool leads, locked; public string name, how, van; public float x, y, z, vanX, vanZ; public int home, lives; } // lives is the lot their house is on, and one more
         /// <summary>A house somebody in your crew has pointed out.</summary>
         [Serializable] public sealed class PingText { public string name; public int lot; public bool mine; }
         [Serializable] sealed class PingAsked { public int lot; }

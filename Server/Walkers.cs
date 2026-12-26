@@ -112,7 +112,12 @@ public sealed partial class Walkers(Accounts accounts)
     public sealed record InCar(int Id, float Yaw, float Speed, float Left, float Takes);
 
     /// <summary>The police cars taking people to the jail, and going away again. On is while there's somebody in the back. Filled in by Lockup.</summary>
-    public sealed record PoliceCar(int Id, long Who, Vector2 At, float Yaw, float Speed, bool On);
+    public sealed record PoliceCar(int Id, long Who, Vector2 At, float Yaw, float Speed, bool On)
+    {
+        /// <summary>Where it set off from, and how many seconds ago, which is all a game needs to have it in the same place.</summary>
+        public Vector2 From;
+        public float So;
+    }
     public Func<List<PoliceCar>> Rides = () => [];
 
     /// <summary>The number of the one they're in the back of, or 0. Filled in by Lockup.</summary>
@@ -493,8 +498,8 @@ public sealed partial class Walkers(Accounts accounts)
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (InThere(id, last)?.at ?? last) is var at
-            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = JobOf(id) + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = JobOf(id), locked = IsInCell(id), lives = p.Lives }
-            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id), lives = 0 }).ToList();
+            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = JobOf(id) + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = JobOf(id), locked = IsInCell(id), taken = TakenIn(id), lives = p.Lives }
+            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id), taken = 0, lives = 0 }).ToList();
         Moved();
         if (given.Hit != 0) Traffic?.Hit(who.Id, given.Hit, given.HitId);
         var (yes, soon) = PromisesOf(who.Id);

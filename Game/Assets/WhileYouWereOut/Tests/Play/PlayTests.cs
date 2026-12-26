@@ -1166,6 +1166,77 @@ public sealed class PlayTests
         hands.Now.Move.Direction = Vector2.zero;
     }
 
+    /// <summary>Arrested, and in the back of a police car all the way to the jail, whatever they press. (docs/plan-seamless.md, step 4)</summary>
+    [UnityTest, Timeout(150000)]
+    public IEnumerator AnArrestIsARideInTheBackOfAPoliceCar()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && JailRide.Needed(new System.Numerics.Vector2(l.At.x, l.At.z)), vanOutside: true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        // There's no server, so this is what it would have said.
+        var people = Passersby.Open(street, null);
+        people.enabled = false;
+        void Say(string what, object is_) => typeof(Passersby).GetProperty(what).GetSetMethod(true).Invoke(people, new[] { is_ });
+        const int id = 1000001, friend = 7;
+        var from = new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z);
+        var ride = new JailRide(from);
+        float began = Time.time;
+        void Car(bool full) => street.Life.HearPursuit(new[] { new OnlineHouse.CarText { id = id, lot = -1, after = full ? friend : 0, siren = full, fromX = from.X, fromZ = from.Y, so = Time.time - began } });
+        typeof(Passersby).GetMethod("Hear", hidden, null, new[] { typeof(Passersby.Spot) }, null).Invoke(people, new object[] { new Passersby.Spot { key = friend, how = Passersby.Riding, taken = id, time = 1, outfit = "male_dad", van = "" } });
+        Car(true);
+        Say("Cell", new OnlineHouse.CellText { on = true, cell = 0, spot = 0, seconds = 60, fine = 100, tries = 3 });
+        Say("InCopCar", id);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(walker.InCopCar && walker.LockedUp, "they aren't in the car");
+        Assert.IsNull(walker.InCell, "they're in the cell already");
+        var car = street.Life.JailCar(id);
+        Assert.IsTrue(car, "there's no car");
+        var others = car.GetComponentsInChildren<RobberBody>();
+        Assert.AreEqual(2, others.Length, "there's whoever's driving, and the friend");
+        float worst = 0, next = 0;
+        bool shot = false, looked = false;
+        while (Time.time - began < ride.Takes)
+        {
+            hands.Now.Use = true; // the way to skip anything
+            hands.Now.Turn = new Vector2(looked ? -2 : 2, 0);
+            if (Time.time > next)
+            {
+                Car(true);
+                next = Time.time + 0.15f;
+            }
+            yield return new WaitForEndOfFrame();
+            Assert.IsTrue(walker.InCopCar, $"they were out of it after {Time.time - began:0.0} of {ride.Takes:0.0} seconds");
+            Assert.IsNull(walker.Prompt, "there's something to press");
+            if (Time.time - began > 2) worst = Mathf.Max(worst, Vector3.Distance(walker.Eyes.transform.position, car.TransformPoint(CopCar.Eyes.ToUnity())));
+            if (!shot && Time.time - began > 6)
+            {
+                Shoot(walker.Eyes, "jail-ride-inside");
+                var outside = new GameObject("Outside").AddComponent<Camera>();
+                outside.transform.position = car.TransformPoint(new Vector3(4, 1.6f, -1.6f));
+                outside.transform.LookAt(car.position + Vector3.up * 0.9f);
+                Shoot(outside, "jail-ride-outside");
+                Object.Destroy(outside.gameObject);
+                shot = true;
+            }
+            looked |= Time.time - began > 8;
+        }
+        Assert.Less(worst, 0.1f, "the view came out of the car");
+        for (float end = Time.time + 6; Time.time < end;)
+        {
+            yield return null;
+            Assert.Less(Vector3.Distance(street.transform.InverseTransformPoint(car.position), new Vector3(ride.At(ride.Takes).at.X, 0, ride.At(ride.Takes).at.Y)), 0.5f, "it drove off with them in it");
+        }
+        Say("InCopCar", 0);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(walker.InCopCar);
+        Assert.IsNotNull(walker.InCell, "they never got to the cell");
+        Assert.IsTrue(Jail.IsInCell(0, new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z)), "they're somewhere else");
+        hands.Now.Turn = Vector2.zero;
+    }
+
     /// <summary>A handle takes a moment to turn, however quick the answer, and nobody's frozen while it does. (docs/plan-one-body.md, step 3d)</summary>
     [UnityTest, Timeout(100000)]
     public IEnumerator ADoorsHandleTurnsBeforeItOpens()

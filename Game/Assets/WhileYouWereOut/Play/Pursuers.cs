@@ -21,6 +21,11 @@ namespace WhileYouWereOut.Play
             public Vector3 At, CopAt;
             public float Yaw, Heard, Loud, SpeedWas;
             public bool WasOut;
+
+            // Only for one that's taking somebody to the jail.
+            public JailRide Ride;
+            public RideClock Clock;
+            public CopCabin Cabin;
         }
 
         readonly Dictionary<int, Pursuer> _pursuers = new Dictionary<int, Pursuer>();
@@ -45,12 +50,14 @@ namespace WhileYouWereOut.Play
                     (car.Siren.minDistance, car.Siren.maxDistance, car.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
                     (car.Loud, car.Siren.volume) = (car.Siren.volume, 0);
                     car.Siren.Play();
+                    if (now.lot < 0) SetOff(car);
                 }
+                car.Clock?.Hear(now.so);
                 (car.Now, car.Heard) = (now, Time.unscaledTime);
             }
             _lostTrackOf.Clear();
             foreach (var (id, car) in _pursuers)
-                if (cars == null || !Array.Exists(cars, c => c.id == id)) _lostTrackOf.Add(id);
+                if (id != RidingIn && (cars == null || !Array.Exists(cars, c => c.id == id))) _lostTrackOf.Add(id);
             foreach (int id in _lostTrackOf) Forget(id);
         }
 
@@ -68,9 +75,14 @@ namespace WhileYouWereOut.Play
             foreach (var (id, car) in _pursuers)
             {
                 float age = Time.unscaledTime - car.Heard;
-                if (age > StaysFor)
+                if (age > StaysFor && id != RidingIn)
                 {
                     _lostTrackOf.Add(id); // the server's gone
+                    continue;
+                }
+                if (car.Ride != null)
+                {
+                    DriveToJail(id, car, dark, dt);
                     continue;
                 }
                 var now = car.Now;

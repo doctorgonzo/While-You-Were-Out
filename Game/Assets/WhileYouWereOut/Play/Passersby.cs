@@ -90,6 +90,12 @@ namespace WhileYouWereOut.Play
         /// <summary>The cell you're in at the jail, or null.</summary>
         public OnlineHouse.CellText Cell { get; private set; }
 
+        /// <summary>The police car you're in the back of, on the way there, or 0.</summary>
+        public int InCopCar { get; private set; }
+
+        /// <summary>You've had that ride, whether or not you were looking, so there's no other one to come before the cell.</summary>
+        public bool HadRide { get; private set; }
+
         /// <summary>The laundry you're hiding in at the jail, or null.</summary>
         public OnlineHouse.HidingText Hiding { get; private set; }
 
@@ -124,7 +130,7 @@ namespace WhileYouWereOut.Play
         public bool CrewVanStill => LeadersPerson?.VanStill > 0.3f;
 
         /// <summary>Whether they're in the same van as you.</summary>
-        public bool IsWithYou(OnlineHouse.MateText mate) => You && (You.Riding && (mate.leads && mate.how == Driving || mate.how == Riding) || You.Driving && mate.how == Riding);
+        public bool IsWithYou(OnlineHouse.MateText mate) => You && mate.taken == 0 && (You.Riding && (mate.leads && mate.how == Driving || mate.how == Riding) || You.Driving && mate.how == Riding);
 
         HashSet<(Transform van, int seat)> _taken = new HashSet<(Transform, int)>(), _wereTaken = new HashSet<(Transform, int)>();
 
@@ -150,6 +156,13 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Everybody near you who's in the back of a police car: which one, who, and what they've got on.</summary>
+        public IEnumerable<(int car, int key, string skin)> TakenIn()
+        {
+            foreach (var (key, person) in _people)
+                if (person.Heard.Count > 0 && person.Heard[person.Heard.Count - 1] is { taken: not 0 } spot) yield return (spot.taken, key, Outfits.Worn(spot.outfit));
+        }
+
         /// <summary>The houses your crew's pointed out.</summary>
         public OnlineHouse.PingText[] Pings { get; private set; } = Array.Empty<OnlineHouse.PingText>();
 
@@ -171,7 +184,8 @@ namespace WhileYouWereOut.Play
         public Vector3? WhereIs(OnlineHouse.MateText mate)
         {
             if (string.IsNullOrEmpty(mate.how)) return null;
-            if (mate.how == Riding && (CrewVan ? CrewVan : Leader == null && You ? You.OwnVan : null) is { } van && van) return van.position;
+            if (mate.taken != 0 && _street.Life.JailCar(mate.taken) is { } car) return car.position;
+            if (mate.taken == 0 && mate.how == Riding && (CrewVan ? CrewVan : Leader == null && You ? You.OwnVan : null) is { } van && van) return van.position;
             if (_people.TryGetValue(mate.key, out var person) && person.Heard.Count > 0) // right where they're drawn
             {
                 if (person.Body.gameObject.activeSelf) return person.Feet;
@@ -479,6 +493,8 @@ namespace WhileYouWereOut.Play
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
                 HearChase(heard.chase);
                 Cell = heard.cell is { on: true } cell ? cell : null;
+                InCopCar = Cell != null ? heard.ride?.id ?? 0 : 0;
+                HadRide = Cell != null && (HadRide || InCopCar != 0);
                 Hiding = heard.hiding is { on: true } hid ? hid : null;
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
                 _toldOnce = true;
@@ -802,7 +818,7 @@ namespace WhileYouWereOut.Play
         {
             public int radio; // the station their van has on, and one more, so 0 is off
             public int job; // the lot they're robbing, and one more, so 0 is none
-            public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
+            public int key, flags, moves, seat, driver, taken, can, hit, hitId, dumped; // taken is the police car they're in the back of. Can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string arms; // what they're carrying in from their van
             public bool doors; // the back of their van's open
