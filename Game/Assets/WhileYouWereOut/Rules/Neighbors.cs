@@ -35,6 +35,7 @@ namespace WhileYouWereOut.Rules
             public int Lot;
             public bool Asleep, Across, Called;
             public Vector3 Eye, Out, Middle; // as this house measures it
+            public Func<long, bool> Remembers = _ => false; // whether they've seen this one's face before, at something like this
             public float LooksUntil = -1, GetsUpAt = -1, CallsAt = -1, HeardAt = -9, Worry, Sure;
         }
 
@@ -59,7 +60,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Somebody's home at one of the houses around this one.</summary>
-        public void LivesNear(int here, int lot, HouseLayout house, bool asleep)
+        public void LivesNear(int here, int lot, HouseLayout house, bool asleep, Func<long, bool> remembers = null)
         {
             Vector3 Here(Vector3 at)
             {
@@ -69,7 +70,7 @@ namespace WhileYouWereOut.Rules
             }
             var stands = LookoutOf(house) + Vector3.UnitY * EyeHeight;
             var eye = Here(stands);
-            _neighbors.Add(new Neighbor { Lot = lot, Asleep = asleep, Across = (lot ^ 1) == here, Eye = eye, Out = Here(stands - Vector3.UnitZ) - eye, Middle = Here(new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f)) });
+            _neighbors.Add(new Neighbor { Remembers = remembers ?? (_ => false), Lot = lot, Asleep = asleep, Across = (lot ^ 1) == here, Eye = eye, Out = Here(stands - Vector3.UnitZ) - eye, Middle = Here(new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f)) });
         }
 
         /// <summary>The houses with somebody at the window right now.</summary>
@@ -110,6 +111,30 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        // Their faces (Memories)
+
+        /// <summary>Nothing's over it. A ski mask on their belt is one that's on their head.</summary>
+        bool ShowsFace => Toolbelt.Count(Tools, Toolbelt.SkiMask) == 0;
+
+        readonly HashSet<(int lot, long player)> _faces = new HashSet<(int, long)>();
+
+        /// <summary>
+        /// Whoever's got a good look at a burglar's face since the last time this was asked: the lot they live on, or -1 for whoever lives in this one,
+        /// and which player it was. It's only for the server, since nobody's own game knows who anybody is.
+        /// </summary>
+        public List<(int lot, long player)> TakeFaces()
+        {
+            var seen = _faces.ToList();
+            _faces.Clear();
+            return seen;
+        }
+
+        /// <summary>Somebody's seen whoever's acting right now.</summary>
+        void SeesFace(int lot)
+        {
+            if (ShowsFace && Me.Account > 0 && !Proving) _faces.Add((lot, Me.Account));
+        }
+
         // From the sidewalk (Witnesses)
 
         const float JustNow = 1.5f; // a window doesn't take long to break, and everybody's looked round by then
@@ -117,7 +142,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>
         /// Each burglar who's still on this lot, and what there is to see of them from the street. Indoors there's nothing, but for whoever's in a shop with them.
         /// </summary>
-        public IEnumerable<(Vector3 at, bool inside, bool crime, bool armed, bool lit)> InPlainSight()
+        public IEnumerable<(Vector3 at, bool inside, bool crime, bool armed, bool lit, long who)> InPlainSight()
         {
             if (PoliceTake == null || Proving || Over) yield break;
             for (int r = 0; r < Robbers.Count; r++)
@@ -127,8 +152,9 @@ namespace WhileYouWereOut.Rules
                 Acting = r;
                 var feet = States[Me.Id].Position;
                 bool inside = House.IsInside(feet), crime = IsCrime || !Undercover && !inside && Time - Me.CrimeAt < JustNow, armed = (MyFlags & RobberFlags.Swinging) != 0, lit = (MyFlags & RobberFlags.Light) != 0;
+                long who = ShowsFace && !Undercover ? Me.Account : 0;
                 Acting = was;
-                if (!inside || HasClerk && crime) yield return (feet, inside, crime, armed, lit);
+                if (!inside || HasClerk && crime) yield return (feet, inside, crime, armed, lit, who);
             }
         }
 
@@ -156,8 +182,9 @@ namespace WhileYouWereOut.Rules
 
         bool NeighborSees(Neighbor n)
         {
-            if (!WouldReport) return false;
             var feet = States[Me.Id].Position;
+            // Somebody they know doesn't have to be doing anything but standing in that yard.
+            if (!WouldReport && (Undercover || !ShowsFace || House.IsInside(feet) || !n.Remembers(Me.Account))) return false;
             var way = Flat(feet - n.Eye);
             float far = way.Length();
             if (far > 0.5f && Vector3.Dot(way / far, n.Out) < 0.25f) return false;
@@ -211,6 +238,7 @@ namespace WhileYouWereOut.Rules
                     if (!IsStill(r)) continue;
                     Acting = r;
                     sees = NeighborSees(n);
+                    if (sees && n.Sure + dt >= SureAfter && WouldReport && Flat(States[Me.Id].Position - n.Eye).Length() < Memories.KnowsFace) SeesFace(n.Lot);
                 }
                 Acting = was;
                 n.Sure = Math.Max(0, n.Sure + (sees ? dt : -dt / 2));

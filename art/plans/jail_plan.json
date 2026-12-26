@@ -1,0 +1,4618 @@
+{
+ "note": "Meters. x is east and z is north, from the middle of the site, with the front facing south. An opening's 'at' is its x in a wall that runs east, and its z in one that runs north.",
+ "size": [
+  88,
+  66
+ ],
+ "sections": [
+  {
+   "model": "jail_front",
+   "x": 0,
+   "z": -24.5
+  },
+  {
+   "model": "jail_cellblock",
+   "x": -30,
+   "z": -2
+  },
+  {
+   "model": "jail_cellblock",
+   "x": 30,
+   "z": -2
+  },
+  {
+   "model": "jail_middle",
+   "x": 0,
+   "z": -2
+  },
+  {
+   "model": "jail_back_hall",
+   "x": 0,
+   "z": 14
+  },
+  {
+   "model": "jail_yard",
+   "x": 0,
+   "z": 24.5
+  }
+ ],
+ "walls": [
+  {
+   "section": "jail_front",
+   "x0": -44,
+   "z0": -33,
+   "x1": 44,
+   "z1": -33,
+   "height": 8.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -37,
+     "wide": 5,
+     "from": 0,
+     "to": 3.6,
+     "kind": "roller",
+     "name": "sally port"
+    },
+    {
+     "at": 0,
+     "wide": 2.6,
+     "from": 0,
+     "to": 2.7,
+     "kind": "front",
+     "name": "front door"
+    },
+    {
+     "at": -27,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -23.4,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -19.8,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -16.2,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -12.6,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -7,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -4,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 13,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 16.4,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 19.6,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 23,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 30,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 37,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 41,
+     "wide": 1.4,
+     "from": 1.3,
+     "to": 2.9,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -42,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -39,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -35,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -32,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -27,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -23.4,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -19.8,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -16.2,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -12.6,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -7,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -4,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 12.6,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 16.2,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 19.8,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 23.4,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 27,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 32,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 35,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 39,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 42,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": -44,
+   "z0": -33,
+   "x1": -44,
+   "z1": -15.95,
+   "height": 8.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -18.5,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "west side door"
+    },
+    {
+     "at": -30,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -26.5,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -23,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": 44,
+   "z0": -33,
+   "x1": 44,
+   "z1": -15.95,
+   "height": 8.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -27,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "staff door"
+    },
+    {
+     "at": -18.5,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "east side door"
+    },
+    {
+     "at": -31,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -23,
+     "wide": 1.2,
+     "from": 5.0,
+     "to": 6.6,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": -44,
+   "z0": -21,
+   "x1": 44,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -20,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "booking gate"
+    },
+    {
+     "at": 0,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "lobby gate"
+    },
+    {
+     "at": 21,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "visiting, prisoners' side"
+    },
+    {
+     "at": 30,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "evidence room"
+    },
+    {
+     "at": 39,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "staff room"
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": -30,
+   "z0": -33,
+   "x1": -30,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -27,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "sally port to booking"
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": -10,
+   "z0": -33,
+   "x1": -10,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_front",
+   "x0": 10,
+   "z0": -33,
+   "x1": 10,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -31,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "visitors"
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": 26,
+   "z0": -33,
+   "x1": 26,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_front",
+   "x0": 34,
+   "z0": -33,
+   "x1": 34,
+   "z1": -21,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -25,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "staff room to evidence"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -44,
+   "z0": -16.05,
+   "x1": -44,
+   "z1": 12.05,
+   "height": 9.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -14,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -11,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -8,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -5,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -2,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 1,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 10,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -16,
+   "z0": -16.05,
+   "x1": -16,
+   "z1": 12.05,
+   "height": 9.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -14,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -11,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -8,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -5,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -2,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 1,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 10,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -44.05,
+   "z0": -16,
+   "x1": -15.95,
+   "z1": -16,
+   "height": 9.4,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": -30,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "block A, south gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -44.05,
+   "z0": 12,
+   "x1": -15.95,
+   "z1": 12,
+   "height": 9.4,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": -30,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "block A, north gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": -16,
+   "x1": -42.5,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -8.8,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell A2, behind the poster"
+    },
+    {
+     "at": 3.2,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell A5, behind the poster"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": -12,
+   "x1": -37.5,
+   "z1": -12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": -8,
+   "x1": -37.5,
+   "z1": -8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": -4,
+   "x1": -37.5,
+   "z1": -4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": 0,
+   "x1": -37.5,
+   "z1": 0,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -42.5,
+   "z0": 4,
+   "x1": -37.5,
+   "z1": 4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -44,
+   "z0": 8,
+   "x1": -34,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -43.25,
+     "wide": 0.8,
+     "from": 0,
+     "to": 0.8,
+     "kind": "hole",
+     "name": "block A, end of the west pipe chase"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -34,
+   "z0": 8,
+   "x1": -34,
+   "z1": 12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 10,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "open",
+     "name": "block A, showers"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -17.5,
+   "z0": -16,
+   "x1": -17.5,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -8.8,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell A8, behind the poster"
+    },
+    {
+     "at": 3.2,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell A11, behind the poster"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": -12,
+   "x1": -17.5,
+   "z1": -12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": -8,
+   "x1": -17.5,
+   "z1": -8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": -4,
+   "x1": -17.5,
+   "z1": -4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": 0,
+   "x1": -17.5,
+   "z1": 0,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": 4,
+   "x1": -17.5,
+   "z1": 4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -26,
+   "z0": 8,
+   "x1": -16,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -16.75,
+     "wide": 0.8,
+     "from": 0,
+     "to": 0.8,
+     "kind": "hole",
+     "name": "block A, end of the east pipe chase"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -26,
+   "z0": 8,
+   "x1": -26,
+   "z1": 12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 10,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "block A, broom closet"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 16,
+   "z0": -16.05,
+   "x1": 16,
+   "z1": 12.05,
+   "height": 9.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -14,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -11,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -8,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -5,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -2,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 1,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 10,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 44,
+   "z0": -16.05,
+   "x1": 44,
+   "z1": 12.05,
+   "height": 9.4,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -14,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -11,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -8,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -5,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -2,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 1,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 10,
+     "wide": 0.9,
+     "from": 4.4,
+     "to": 8.2,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 15.95,
+   "z0": -16,
+   "x1": 44.05,
+   "z1": -16,
+   "height": 9.4,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": 30,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "block B, south gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 15.95,
+   "z0": 12,
+   "x1": 44.05,
+   "z1": 12,
+   "height": 9.4,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": 30,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "block B, north gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": -16,
+   "x1": 17.5,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -8.8,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell B2, behind the poster"
+    },
+    {
+     "at": 3.2,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell B5, behind the poster"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": -12,
+   "x1": 22.5,
+   "z1": -12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": -8,
+   "x1": 22.5,
+   "z1": -8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": -4,
+   "x1": 22.5,
+   "z1": -4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": 0,
+   "x1": 22.5,
+   "z1": 0,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 17.5,
+   "z0": 4,
+   "x1": 22.5,
+   "z1": 4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 16,
+   "z0": 8,
+   "x1": 26,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 16.75,
+     "wide": 0.8,
+     "from": 0,
+     "to": 0.8,
+     "kind": "hole",
+     "name": "block B, end of the west pipe chase"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 26,
+   "z0": 8,
+   "x1": 26,
+   "z1": 12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 10,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "open",
+     "name": "block B, showers"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 42.5,
+   "z0": -16,
+   "x1": 42.5,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -8.8,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell B8, behind the poster"
+    },
+    {
+     "at": 3.2,
+     "wide": 0.8,
+     "from": 0.1,
+     "to": 0.9,
+     "kind": "hole",
+     "name": "cell B11, behind the poster"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": -12,
+   "x1": 42.5,
+   "z1": -12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": -8,
+   "x1": 42.5,
+   "z1": -8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": -4,
+   "x1": 42.5,
+   "z1": -4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": 0,
+   "x1": 42.5,
+   "z1": 0,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": 4,
+   "x1": 42.5,
+   "z1": 4,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 34,
+   "z0": 8,
+   "x1": 44,
+   "z1": 8,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 43.25,
+     "wide": 0.8,
+     "from": 0,
+     "to": 0.8,
+     "kind": "hole",
+     "name": "block B, end of the east pipe chase"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 34,
+   "z0": 8,
+   "x1": 34,
+   "z1": 12,
+   "height": 3.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 10,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "block B, broom closet"
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": -15.65,
+   "z0": -16,
+   "x1": 15.65,
+   "z1": -16,
+   "height": 6.2,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": -12.5,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "library"
+    },
+    {
+     "at": -7.5,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "to the mess hall, west"
+    },
+    {
+     "at": 0,
+     "wide": 9,
+     "from": 1.0,
+     "to": 2.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 7.5,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "gate",
+     "name": "to the mess hall, east"
+    },
+    {
+     "at": 12.5,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "infirmary"
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": -9,
+   "z0": -16,
+   "x1": -9,
+   "z1": -7,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": -6,
+   "z0": -16,
+   "x1": -6,
+   "z1": -7,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -9.2,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "control room"
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": 6,
+   "z0": -16,
+   "x1": 6,
+   "z1": -7,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": 9,
+   "z0": -16,
+   "x1": 9,
+   "z1": -7,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": -15.7,
+   "z0": -7,
+   "x1": -9,
+   "z1": -7,
+   "height": 6.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": -6,
+   "z0": -7,
+   "x1": 6,
+   "z1": -7,
+   "height": 6.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 0,
+     "wide": 6,
+     "from": 1.0,
+     "to": 2.6,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": 9,
+   "z0": -7,
+   "x1": 15.7,
+   "z1": -7,
+   "height": 6.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": -15.7,
+   "z0": 5,
+   "x1": 15.7,
+   "z1": 5,
+   "height": 6.2,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": -9,
+     "wide": 7,
+     "from": 1.0,
+     "to": 2.4,
+     "kind": "hatch",
+     "name": "serving line"
+    },
+    {
+     "at": -2.5,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "kitchen"
+    },
+    {
+     "at": 4,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "laundry"
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": 0,
+   "z0": 5,
+   "x1": 0,
+   "z1": 12,
+   "height": 4.2,
+   "thick": 0.2,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": -15.65,
+   "z0": 12,
+   "x1": 15.65,
+   "z1": 12,
+   "height": 6.2,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": -11,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "kitchen, back door"
+    },
+    {
+     "at": 8,
+     "wide": 2.4,
+     "from": 0,
+     "to": 2.6,
+     "kind": "open",
+     "name": "laundry, back door"
+    },
+    {
+     "at": 13.5,
+     "wide": 0.8,
+     "from": 0,
+     "to": 0.8,
+     "kind": "hole",
+     "name": "laundry vent"
+    }
+   ]
+  },
+  {
+   "section": "jail_middle",
+   "x0": -15.7,
+   "z0": -16,
+   "x1": -15.7,
+   "z1": 12,
+   "height": 6.2,
+   "thick": 0.12,
+   "openings": []
+  },
+  {
+   "section": "jail_middle",
+   "x0": 15.7,
+   "z0": -16,
+   "x1": 15.7,
+   "z1": 12,
+   "height": 6.2,
+   "thick": 0.12,
+   "openings": []
+  },
+  {
+   "section": "jail_back_hall",
+   "x0": -44,
+   "z0": 16,
+   "x1": 44,
+   "z1": 16,
+   "height": 4.6,
+   "thick": 0.4,
+   "openings": [
+    {
+     "at": -12,
+     "wide": 2.6,
+     "from": 0,
+     "to": 2.7,
+     "kind": "gate",
+     "name": "yard gate"
+    },
+    {
+     "at": 32,
+     "wide": 5,
+     "from": 0,
+     "to": 3.6,
+     "kind": "roller",
+     "name": "loading dock"
+    },
+    {
+     "at": -40,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -36,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -32,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -28,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -24,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -20,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": -4,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 0,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 4,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 8,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 12,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 16,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 20,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 24,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    },
+    {
+     "at": 41,
+     "wide": 1.4,
+     "from": 2.6,
+     "to": 3.6,
+     "kind": "window",
+     "name": ""
+    }
+   ]
+  },
+  {
+   "section": "jail_back_hall",
+   "x0": -44,
+   "z0": 11.95,
+   "x1": -44,
+   "z1": 16,
+   "height": 4.6,
+   "thick": 0.4,
+   "openings": []
+  },
+  {
+   "section": "jail_back_hall",
+   "x0": 44,
+   "z0": 11.95,
+   "x1": 44,
+   "z1": 16,
+   "height": 4.6,
+   "thick": 0.4,
+   "openings": []
+  },
+  {
+   "section": "jail_back_hall",
+   "x0": 38,
+   "z0": 12,
+   "x1": 38,
+   "z1": 16,
+   "height": 4.0,
+   "thick": 0.2,
+   "openings": [
+    {
+     "at": 14,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "boiler room"
+    }
+   ]
+  },
+  {
+   "section": "jail_yard",
+   "x0": -44,
+   "z0": 33,
+   "x1": 44,
+   "z1": 33,
+   "height": 6,
+   "thick": 0.5,
+   "openings": [
+    {
+     "at": 12,
+     "wide": 4,
+     "from": 0,
+     "to": 6,
+     "kind": "breach",
+     "name": "the weak bit of wall"
+    }
+   ]
+  },
+  {
+   "section": "jail_yard",
+   "x0": -44,
+   "z0": 15.95,
+   "x1": -44,
+   "z1": 33,
+   "height": 6,
+   "thick": 0.5,
+   "openings": []
+  },
+  {
+   "section": "jail_yard",
+   "x0": 44,
+   "z0": 15.95,
+   "x1": 44,
+   "z1": 33,
+   "height": 6,
+   "thick": 0.5,
+   "openings": [
+    {
+     "at": 22,
+     "wide": 5.4,
+     "from": 0,
+     "to": 4.2,
+     "kind": "truck",
+     "name": "truck gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_yard",
+   "x0": -37.5,
+   "z0": 23.5,
+   "x1": -28.5,
+   "z1": 23.5,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": [
+    {
+     "at": -36,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "solitary 1"
+    },
+    {
+     "at": -33,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "solitary 2"
+    },
+    {
+     "at": -30,
+     "wide": 1.5,
+     "from": 0,
+     "to": 2.3,
+     "kind": "steel",
+     "name": "solitary 3"
+    }
+   ]
+  },
+  {
+   "section": "jail_yard",
+   "x0": -37.5,
+   "z0": 27,
+   "x1": -28.5,
+   "z1": 27,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": []
+  },
+  {
+   "section": "jail_yard",
+   "x0": -37.5,
+   "z0": 23.5,
+   "x1": -37.5,
+   "z1": 27,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": []
+  },
+  {
+   "section": "jail_yard",
+   "x0": -34.5,
+   "z0": 23.5,
+   "x1": -34.5,
+   "z1": 27,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": []
+  },
+  {
+   "section": "jail_yard",
+   "x0": -31.5,
+   "z0": 23.5,
+   "x1": -31.5,
+   "z1": 27,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": []
+  },
+  {
+   "section": "jail_yard",
+   "x0": -28.5,
+   "z0": 23.5,
+   "x1": -28.5,
+   "z1": 27,
+   "height": 2.8,
+   "thick": 0.3,
+   "openings": []
+  }
+ ],
+ "bars": [
+  {
+   "section": "jail_front",
+   "x0": -14,
+   "z0": -21,
+   "x1": -14,
+   "z1": -16,
+   "height": 4.2,
+   "openings": [
+    {
+     "at": -18.5,
+     "wide": 2.4,
+     "kind": "gate",
+     "name": "Main Street, west gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": 14,
+   "z0": -21,
+   "x1": 14,
+   "z1": -16,
+   "height": 4.2,
+   "openings": [
+    {
+     "at": -18.5,
+     "wide": 2.4,
+     "kind": "gate",
+     "name": "Main Street, east gate"
+    }
+   ]
+  },
+  {
+   "section": "jail_front",
+   "x0": -30,
+   "z0": -24,
+   "x1": -24,
+   "z1": -24,
+   "height": 4.2,
+   "openings": []
+  },
+  {
+   "section": "jail_front",
+   "x0": -24,
+   "z0": -24,
+   "x1": -24,
+   "z1": -21,
+   "height": 4.2,
+   "openings": [
+    {
+     "at": -22.5,
+     "wide": 1.5,
+     "kind": "gate",
+     "name": "holding cell"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -37.5,
+   "z0": -16,
+   "x1": -37.5,
+   "z1": 8,
+   "height": 3.2,
+   "openings": [
+    {
+     "at": -14.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A1"
+    },
+    {
+     "at": -10.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A2"
+    },
+    {
+     "at": -6.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A3"
+    },
+    {
+     "at": -2.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A4"
+    },
+    {
+     "at": 1.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A5"
+    },
+    {
+     "at": 5.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A6"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_a",
+   "x0": -22.5,
+   "z0": -16,
+   "x1": -22.5,
+   "z1": 8,
+   "height": 3.2,
+   "openings": [
+    {
+     "at": -13.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A7"
+    },
+    {
+     "at": -9.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A8"
+    },
+    {
+     "at": -5.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A9"
+    },
+    {
+     "at": -1.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A10"
+    },
+    {
+     "at": 2.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A11"
+    },
+    {
+     "at": 6.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell A12"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 22.5,
+   "z0": -16,
+   "x1": 22.5,
+   "z1": 8,
+   "height": 3.2,
+   "openings": [
+    {
+     "at": -14.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B1"
+    },
+    {
+     "at": -10.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B2"
+    },
+    {
+     "at": -6.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B3"
+    },
+    {
+     "at": -2.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B4"
+    },
+    {
+     "at": 1.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B5"
+    },
+    {
+     "at": 5.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B6"
+    }
+   ]
+  },
+  {
+   "section": "jail_cellblock_b",
+   "x0": 37.5,
+   "z0": -16,
+   "x1": 37.5,
+   "z1": 8,
+   "height": 3.2,
+   "openings": [
+    {
+     "at": -13.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B7"
+    },
+    {
+     "at": -9.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B8"
+    },
+    {
+     "at": -5.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B9"
+    },
+    {
+     "at": -1.35,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B10"
+    },
+    {
+     "at": 2.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B11"
+    },
+    {
+     "at": 6.65,
+     "wide": 1.5,
+     "kind": "cell",
+     "name": "cell B12"
+    }
+   ]
+  }
+ ],
+ "fences": [
+  {
+   "x0": -40.5,
+   "z0": 16,
+   "x1": -40.5,
+   "z1": 29.5,
+   "openings": []
+  },
+  {
+   "x0": -40.5,
+   "z0": 29.5,
+   "x1": 26,
+   "z1": 29.5,
+   "openings": [
+    {
+     "at": 12,
+     "wide": 2,
+     "kind": "cut",
+     "name": "cut fence panel"
+    }
+   ]
+  },
+  {
+   "x0": 26,
+   "z0": 16,
+   "x1": 26,
+   "z1": 29.5,
+   "openings": [
+    {
+     "at": 23,
+     "wide": 2.4,
+     "kind": "fence",
+     "name": "yard to the service lane"
+    }
+   ]
+  }
+ ],
+ "rooms": [
+  {
+   "name": "SALLY PORT",
+   "x0": -44,
+   "z0": -33,
+   "x1": -30,
+   "z1": -21
+  },
+  {
+   "name": "BOOKING",
+   "x0": -30,
+   "z0": -33,
+   "x1": -10,
+   "z1": -21
+  },
+  {
+   "name": "LOBBY",
+   "x0": -10,
+   "z0": -33,
+   "x1": 10,
+   "z1": -21
+  },
+  {
+   "name": "VISITING",
+   "x0": 10,
+   "z0": -33,
+   "x1": 26,
+   "z1": -21
+  },
+  {
+   "name": "EVIDENCE",
+   "x0": 26,
+   "z0": -33,
+   "x1": 34,
+   "z1": -21
+  },
+  {
+   "name": "STAFF ROOM",
+   "x0": 34,
+   "z0": -33,
+   "x1": 44,
+   "z1": -21
+  },
+  {
+   "name": "MAIN STREET",
+   "x0": -44,
+   "z0": -21,
+   "x1": 44,
+   "z1": -16
+  },
+  {
+   "name": "A1",
+   "x0": -42.5,
+   "z0": -16,
+   "x1": -37.5,
+   "z1": -12
+  },
+  {
+   "name": "A2",
+   "x0": -42.5,
+   "z0": -12,
+   "x1": -37.5,
+   "z1": -8
+  },
+  {
+   "name": "A3",
+   "x0": -42.5,
+   "z0": -8,
+   "x1": -37.5,
+   "z1": -4
+  },
+  {
+   "name": "A4",
+   "x0": -42.5,
+   "z0": -4,
+   "x1": -37.5,
+   "z1": 0
+  },
+  {
+   "name": "A5",
+   "x0": -42.5,
+   "z0": 0,
+   "x1": -37.5,
+   "z1": 4
+  },
+  {
+   "name": "A6",
+   "x0": -42.5,
+   "z0": 4,
+   "x1": -37.5,
+   "z1": 8
+  },
+  {
+   "name": "A7",
+   "x0": -22.5,
+   "z0": -16,
+   "x1": -17.5,
+   "z1": -12
+  },
+  {
+   "name": "A8",
+   "x0": -22.5,
+   "z0": -12,
+   "x1": -17.5,
+   "z1": -8
+  },
+  {
+   "name": "A9",
+   "x0": -22.5,
+   "z0": -8,
+   "x1": -17.5,
+   "z1": -4
+  },
+  {
+   "name": "A10",
+   "x0": -22.5,
+   "z0": -4,
+   "x1": -17.5,
+   "z1": 0
+  },
+  {
+   "name": "A11",
+   "x0": -22.5,
+   "z0": 0,
+   "x1": -17.5,
+   "z1": 4
+  },
+  {
+   "name": "A12",
+   "x0": -22.5,
+   "z0": 4,
+   "x1": -17.5,
+   "z1": 8
+  },
+  {
+   "name": "CELLBLOCK A",
+   "x0": -37.5,
+   "z0": -16,
+   "x1": -22.5,
+   "z1": 8
+  },
+  {
+   "name": "SHOWERS",
+   "x0": -44,
+   "z0": 8,
+   "x1": -34,
+   "z1": 12
+  },
+  {
+   "name": "BROOMS",
+   "x0": -26,
+   "z0": 8,
+   "x1": -16,
+   "z1": 12
+  },
+  {
+   "name": "B1",
+   "x0": 17.5,
+   "z0": -16,
+   "x1": 22.5,
+   "z1": -12
+  },
+  {
+   "name": "B2",
+   "x0": 17.5,
+   "z0": -12,
+   "x1": 22.5,
+   "z1": -8
+  },
+  {
+   "name": "B3",
+   "x0": 17.5,
+   "z0": -8,
+   "x1": 22.5,
+   "z1": -4
+  },
+  {
+   "name": "B4",
+   "x0": 17.5,
+   "z0": -4,
+   "x1": 22.5,
+   "z1": 0
+  },
+  {
+   "name": "B5",
+   "x0": 17.5,
+   "z0": 0,
+   "x1": 22.5,
+   "z1": 4
+  },
+  {
+   "name": "B6",
+   "x0": 17.5,
+   "z0": 4,
+   "x1": 22.5,
+   "z1": 8
+  },
+  {
+   "name": "B7",
+   "x0": 37.5,
+   "z0": -16,
+   "x1": 42.5,
+   "z1": -12
+  },
+  {
+   "name": "B8",
+   "x0": 37.5,
+   "z0": -12,
+   "x1": 42.5,
+   "z1": -8
+  },
+  {
+   "name": "B9",
+   "x0": 37.5,
+   "z0": -8,
+   "x1": 42.5,
+   "z1": -4
+  },
+  {
+   "name": "B10",
+   "x0": 37.5,
+   "z0": -4,
+   "x1": 42.5,
+   "z1": 0
+  },
+  {
+   "name": "B11",
+   "x0": 37.5,
+   "z0": 0,
+   "x1": 42.5,
+   "z1": 4
+  },
+  {
+   "name": "B12",
+   "x0": 37.5,
+   "z0": 4,
+   "x1": 42.5,
+   "z1": 8
+  },
+  {
+   "name": "CELLBLOCK B",
+   "x0": 22.5,
+   "z0": -16,
+   "x1": 37.5,
+   "z1": 8
+  },
+  {
+   "name": "SHOWERS",
+   "x0": 16,
+   "z0": 8,
+   "x1": 26,
+   "z1": 12
+  },
+  {
+   "name": "BROOMS",
+   "x0": 34,
+   "z0": 8,
+   "x1": 44,
+   "z1": 12
+  },
+  {
+   "name": "LIBRARY",
+   "x0": -16,
+   "z0": -16,
+   "x1": -9,
+   "z1": -7
+  },
+  {
+   "name": "CONTROL ROOM",
+   "x0": -6,
+   "z0": -16,
+   "x1": 6,
+   "z1": -7
+  },
+  {
+   "name": "INFIRMARY",
+   "x0": 9,
+   "z0": -16,
+   "x1": 16,
+   "z1": -7
+  },
+  {
+   "name": "MESS HALL",
+   "x0": -16,
+   "z0": -7,
+   "x1": 16,
+   "z1": 5
+  },
+  {
+   "name": "KITCHEN",
+   "x0": -16,
+   "z0": 5,
+   "x1": 0,
+   "z1": 12
+  },
+  {
+   "name": "LAUNDRY",
+   "x0": 0,
+   "z0": 5,
+   "x1": 16,
+   "z1": 12
+  },
+  {
+   "name": "BACK HALL",
+   "x0": -44,
+   "z0": 12,
+   "x1": 38,
+   "z1": 16
+  },
+  {
+   "name": "BOILER",
+   "x0": 38,
+   "z0": 12,
+   "x1": 44,
+   "z1": 16
+  },
+  {
+   "name": "THE YARD",
+   "x0": -40.5,
+   "z0": 16,
+   "x1": 26,
+   "z1": 29.5
+  },
+  {
+   "name": "SOLITARY",
+   "x0": -37.5,
+   "z0": 23.5,
+   "x1": -28.5,
+   "z1": 27
+  },
+  {
+   "name": "SERVICE LANE",
+   "x0": 26,
+   "z0": 16,
+   "x1": 44,
+   "z1": 33
+  }
+ ],
+ "furniture": [
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -44,
+   "z": -19.24,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 44,
+   "z": -27.74,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 44,
+   "z": -19.24,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -20,
+   "z": -21,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": 0,
+   "z": -21,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 20.26,
+   "z": -21,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 29.26,
+   "z": -21,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 38.26,
+   "z": -21,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -30,
+   "z": -27.74,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 10,
+   "z": -31.74,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 34,
+   "z": -25.74,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -30,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -30,
+   "z": 12,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -26,
+   "z": 9.26,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": 30,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": 30,
+   "z": 12,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 34,
+   "z": 9.26,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -13.24,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -7.5,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": 7.5,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 11.76,
+   "z": -16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -6,
+   "z": -9.94,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -3.24,
+   "z": 5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 3.26,
+   "z": 5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -11.74,
+   "z": 12,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -12,
+   "z": 16,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": 38,
+   "z": 13.26,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -36.74,
+   "z": 23.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -33.74,
+   "z": 23.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_door_steel",
+   "x": -30.74,
+   "z": 23.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": -14,
+   "z": -18.5,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_gate",
+   "x": 14,
+   "z": -18.5,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": -14,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": -15.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": -13.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": -10,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": -11.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": -9.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": -42.395,
+   "z": -8.8,
+   "yaw": 90,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": -6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": -7.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": -5.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": -2,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": -3.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": -1.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": 2,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": 0.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": 2.25,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": -42.395,
+   "z": 3.2,
+   "yaw": 90,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -37.5,
+   "z": 6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -41.3,
+   "z": 4.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -42.4,
+   "z": 6.25,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": -14,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": -15.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": -13.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": -10,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": -11.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": -9.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": -17.605,
+   "z": -8.8,
+   "yaw": 270,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": -6,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": -7.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": -5.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": -2,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": -3.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": -1.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": 2,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": 0.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": 2.25,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": -17.605,
+   "z": 3.2,
+   "yaw": 270,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": -22.5,
+   "z": 6,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": -18.7,
+   "z": 4.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -17.6,
+   "z": 6.25,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -32.2,
+   "z": -5.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -27.8,
+   "z": -0.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/tv_cage",
+   "x": -27.4,
+   "z": 11.2,
+   "yaw": 180,
+   "up": 2.5
+  },
+  {
+   "model": "props_jail/sign_jail_rules",
+   "x": -27,
+   "z": -15.84,
+   "yaw": 0,
+   "up": 1.1
+  },
+  {
+   "model": "props_storage/payphone",
+   "x": -33.0,
+   "z": 11.6,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_bowling/mop_bucket",
+   "x": -19,
+   "z": 9.2,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/vent_grate",
+   "x": -43.25,
+   "z": 8.115,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/vent_grate",
+   "x": -16.75,
+   "z": 8.115,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": -14,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": -15.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": -13.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": -10,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": -11.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": -9.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": 17.605,
+   "z": -8.8,
+   "yaw": 90,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": -6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": -7.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": -5.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": -2,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": -3.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": -1.75,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": 2,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": 0.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": 2.25,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": 17.605,
+   "z": 3.2,
+   "yaw": 90,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 22.5,
+   "z": 6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 18.7,
+   "z": 4.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 17.6,
+   "z": 6.25,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": -14,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": -15.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": -13.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": -10,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": -11.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": -9.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": 42.395,
+   "z": -8.8,
+   "yaw": 270,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": -6,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": -7.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": -5.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": -2,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": -3.44,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": -1.75,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": 2,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": 0.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": 2.25,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/cell_poster",
+   "x": 42.395,
+   "z": 3.2,
+   "yaw": 270,
+   "up": 1.25
+  },
+  {
+   "model": "props_jail/jail_cell_front",
+   "x": 37.5,
+   "z": 6,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_bunk",
+   "x": 41.3,
+   "z": 4.56,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": 42.4,
+   "z": 6.25,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 27.8,
+   "z": -5.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 32.2,
+   "z": -0.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/tv_cage",
+   "x": 32.6,
+   "z": 11.2,
+   "yaw": 180,
+   "up": 2.5
+  },
+  {
+   "model": "props_jail/sign_jail_rules",
+   "x": 33,
+   "z": -15.84,
+   "yaw": 0,
+   "up": 1.1
+  },
+  {
+   "model": "props_storage/payphone",
+   "x": 27.0,
+   "z": 11.6,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_bowling/mop_bucket",
+   "x": 41,
+   "z": 9.2,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/vent_grate",
+   "x": 16.75,
+   "z": 8.115,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/vent_grate",
+   "x": 43.25,
+   "z": 8.115,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -12.6,
+   "z": -4.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -3.4,
+   "z": -4.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 3.4,
+   "z": -4.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 12.6,
+   "z": -4.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -13,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -7.9,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": -2.9,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 2.9,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 7.9,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_table",
+   "x": 13,
+   "z": 0.7,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_counter",
+   "x": -10.8,
+   "z": 5.95,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_counter",
+   "x": -7.2,
+   "z": 5.95,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_pot",
+   "x": -14,
+   "z": 10.9,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_pot",
+   "x": -13.2,
+   "z": 10.9,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/mess_pot",
+   "x": -4,
+   "z": 10.9,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/food_tray",
+   "x": -6.4,
+   "z": 4.75,
+   "yaw": 180,
+   "up": 1.0
+  },
+  {
+   "model": "props_jail/food_tray",
+   "x": -5.9,
+   "z": 4.75,
+   "yaw": 180,
+   "up": 1.0
+  },
+  {
+   "model": "props_jail/jail_washer",
+   "x": 7.2,
+   "z": 5.72,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_washer",
+   "x": 8.8,
+   "z": 5.72,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_washer",
+   "x": 10.4,
+   "z": 5.72,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_washer",
+   "x": 12.0,
+   "z": 5.72,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_washer",
+   "x": 13.6,
+   "z": 5.72,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/laundry_press",
+   "x": 2.0,
+   "z": 7.4,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/laundry_press",
+   "x": 2.0,
+   "z": 9.6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_laundry_cart",
+   "x": 9.4,
+   "z": 9.3,
+   "yaw": 168,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_laundry_cart",
+   "x": 5.4,
+   "z": 10.6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_laundry_cart",
+   "x": 27.2,
+   "z": 14.9,
+   "yaw": 188,
+   "up": 0
+  },
+  {
+   "model": "props_jail/laundry_pile",
+   "x": 12.2,
+   "z": 9.6,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/laundry_pile",
+   "x": 1.6,
+   "z": 11.2,
+   "yaw": 140,
+   "up": 0
+  },
+  {
+   "model": "props_jail/vent_grate",
+   "x": 13.5,
+   "z": 11.85,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/control_desk",
+   "x": 0,
+   "z": -7.75,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/control_desk",
+   "x": 0,
+   "z": -15.25,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/donut_box",
+   "x": 3.2,
+   "z": -7.5,
+   "yaw": 180,
+   "up": 0.02
+  },
+  {
+   "model": "props_jail/breaker_panel",
+   "x": 41.5,
+   "z": 15.79,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 10.86,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 12.16,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 13.46,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 14.76,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 16.06,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 17.36,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 18.66,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 19.96,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 21.26,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 22.56,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 23.86,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/visiting_booth",
+   "x": 25.16,
+   "z": -27,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_lockers",
+   "x": 27.6,
+   "z": -32.45,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_lockers",
+   "x": 28.9,
+   "z": -32.45,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_lockers",
+   "x": 30.2,
+   "z": -32.45,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_lockers",
+   "x": 31.5,
+   "z": -32.45,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_box",
+   "x": 27.2,
+   "z": -23,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/evidence_box",
+   "x": 27.8,
+   "z": -23.2,
+   "yaw": 168,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 34.5,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 35.02,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 35.54,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 36.06,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 36.58,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/staff_locker",
+   "x": 37.1,
+   "z": -21.36,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/interrogation_table",
+   "x": 40,
+   "z": -27.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/donut_box",
+   "x": 40,
+   "z": -27.5,
+   "yaw": 172,
+   "up": 0.84
+  },
+  {
+   "model": "props_jail/jail_keys",
+   "x": 40.5,
+   "z": -27.4,
+   "yaw": 160,
+   "up": 0.84
+  },
+  {
+   "model": "props_police/booking_desk",
+   "x": -17,
+   "z": -25,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/height_chart",
+   "x": -10.11,
+   "z": -29.5,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_police/mugshot_camera",
+   "x": -12.6,
+   "z": -29.5,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_police/holding_bench",
+   "x": -27.5,
+   "z": -21.35,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/holding_bench",
+   "x": -7.6,
+   "z": -21.4,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/holding_bench",
+   "x": -5.4,
+   "z": -21.4,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/sign_days",
+   "x": -5,
+   "z": -21.12,
+   "yaw": 180,
+   "up": 2.3
+  },
+  {
+   "model": "props_jail/sign_escape_sign_out",
+   "x": 3,
+   "z": -21.12,
+   "yaw": 180,
+   "up": 1.6
+  },
+  {
+   "model": "props_police/dispatch_desk",
+   "x": 6.5,
+   "z": -25.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/infirmary_bed",
+   "x": 14.5,
+   "z": -14,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/infirmary_bed",
+   "x": 14.5,
+   "z": -11.6,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/infirmary_bed",
+   "x": 14.5,
+   "z": -9.2,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_jail/eye_chart",
+   "x": 11,
+   "z": -7.12,
+   "yaw": 180,
+   "up": 1.0
+  },
+  {
+   "model": "props_jail/library_shelf",
+   "x": -14.4,
+   "z": -7.14,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/library_shelf",
+   "x": -12.5,
+   "z": -7.14,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/library_shelf",
+   "x": -10.6,
+   "z": -7.14,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/pa_speaker",
+   "x": -20,
+   "z": -16.17,
+   "yaw": 180,
+   "up": 3.6
+  },
+  {
+   "model": "props_jail/pa_speaker",
+   "x": 20,
+   "z": -16.17,
+   "yaw": 180,
+   "up": 3.6
+  },
+  {
+   "model": "props_jail/pa_speaker",
+   "x": 0,
+   "z": -7.12,
+   "yaw": 180,
+   "up": 3.6
+  },
+  {
+   "model": "props_jail/pa_speaker",
+   "x": -20,
+   "z": 15.78,
+   "yaw": 180,
+   "up": 3.6
+  },
+  {
+   "model": "props_jail/pa_speaker",
+   "x": 20,
+   "z": 15.78,
+   "yaw": 180,
+   "up": 3.6
+  },
+  {
+   "model": "props_outside/basketball_hoop",
+   "x": -23.4,
+   "z": 21.7,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_outside/basketball_hoop",
+   "x": -1.6,
+   "z": 21.7,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_jail/bleachers",
+   "x": -12.5,
+   "z": 27.2,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_garage/weight_bench",
+   "x": 7,
+   "z": 20.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_garage/weight_bench",
+   "x": 11,
+   "z": 20.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_gym/dumbbell_rack",
+   "x": 9,
+   "z": 24.6,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_garage/punching_bag_stand",
+   "x": 6,
+   "z": 24,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -35.1,
+   "z": 26.84,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -32.1,
+   "z": 26.84,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_police/cell_toilet",
+   "x": -29.1,
+   "z": 26.84,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/tunnel_mouth",
+   "x": -33.2,
+   "z": 25.5,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/tunnel_mouth",
+   "x": -33.2,
+   "z": 36.2,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/tunnel_piece",
+   "x": -33.2,
+   "z": 27,
+   "yaw": 180,
+   "up": -1.2
+  },
+  {
+   "model": "props_jail/tunnel_piece",
+   "x": -33.2,
+   "z": 29,
+   "yaw": 180,
+   "up": -1.2
+  },
+  {
+   "model": "props_jail/tunnel_piece",
+   "x": -33.2,
+   "z": 31,
+   "yaw": 180,
+   "up": -1.2
+  },
+  {
+   "model": "props_jail/tunnel_piece",
+   "x": -33.2,
+   "z": 33,
+   "yaw": 180,
+   "up": -1.2
+  },
+  {
+   "model": "props_jail/tunnel_piece",
+   "x": -33.2,
+   "z": 35,
+   "yaw": 180,
+   "up": -1.2
+  },
+  {
+   "model": "props_jail/laundry_truck",
+   "x": 32,
+   "z": 20.2,
+   "yaw": 0,
+   "up": 0
+  },
+  {
+   "model": "props_jail/bedsheet_rope",
+   "x": -6,
+   "z": 32.4,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_tower",
+   "x": -45.6,
+   "z": 34.6,
+   "yaw": 160,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_tower",
+   "x": 45.6,
+   "z": 34.6,
+   "yaw": 200,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_tower",
+   "x": -45.6,
+   "z": -34.6,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_jail/jail_tower",
+   "x": 45.6,
+   "z": -34.6,
+   "yaw": 180,
+   "up": 0
+  }
+ ],
+ "lights": {
+  "jail_cellblock": [
+   [
+    -40,
+    -14,
+    2.9000000000000004
+   ],
+   [
+    -40,
+    -10,
+    2.9000000000000004
+   ],
+   [
+    -40,
+    -6,
+    2.9000000000000004
+   ],
+   [
+    -40,
+    -2,
+    2.9000000000000004
+   ],
+   [
+    -40,
+    2,
+    2.9000000000000004
+   ],
+   [
+    -40,
+    6,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    -14,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    -10,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    -6,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    -2,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    2,
+    2.9000000000000004
+   ],
+   [
+    -20,
+    6,
+    2.9000000000000004
+   ],
+   [
+    -30,
+    -12,
+    8.7
+   ],
+   [
+    -30,
+    -7,
+    8.7
+   ],
+   [
+    -30,
+    -2,
+    8.7
+   ],
+   [
+    -30,
+    3,
+    8.7
+   ],
+   [
+    -30,
+    8,
+    8.7
+   ]
+  ],
+  "jail_front": [
+   [
+    -40,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    -32,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    -24,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    -16,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    -8,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    0,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    8,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    16,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    24,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    32,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    40,
+    -18.5,
+    3.9000000000000004
+   ],
+   [
+    -40,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    -34,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    -26,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    -20,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    -14,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    -6,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    0,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    6,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    14,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    22,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    30,
+    -27.0,
+    3.9000000000000004
+   ],
+   [
+    39,
+    -27.0,
+    3.9000000000000004
+   ]
+  ],
+  "jail_middle": [
+   [
+    -12,
+    -4.5,
+    5.9
+   ],
+   [
+    -12,
+    2.5,
+    5.9
+   ],
+   [
+    -4,
+    -4.5,
+    5.9
+   ],
+   [
+    -4,
+    2.5,
+    5.9
+   ],
+   [
+    4,
+    -4.5,
+    5.9
+   ],
+   [
+    4,
+    2.5,
+    5.9
+   ],
+   [
+    12,
+    -4.5,
+    5.9
+   ],
+   [
+    12,
+    2.5,
+    5.9
+   ],
+   [
+    -12.4,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    -2.5,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    2.5,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    12.4,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    -7.5,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    7.5,
+    -11.5,
+    3.9000000000000004
+   ],
+   [
+    -11,
+    8.5,
+    3.9000000000000004
+   ],
+   [
+    -4,
+    8.5,
+    3.9000000000000004
+   ],
+   [
+    4.5,
+    8.5,
+    3.9000000000000004
+   ],
+   [
+    12,
+    8.5,
+    3.9000000000000004
+   ]
+  ],
+  "jail_back_hall": [
+   [
+    -40,
+    14,
+    4.3
+   ],
+   [
+    -32,
+    14,
+    4.3
+   ],
+   [
+    -24,
+    14,
+    4.3
+   ],
+   [
+    -16,
+    14,
+    4.3
+   ],
+   [
+    -8,
+    14,
+    4.3
+   ],
+   [
+    0,
+    14,
+    4.3
+   ],
+   [
+    8,
+    14,
+    4.3
+   ],
+   [
+    16,
+    14,
+    4.3
+   ],
+   [
+    24,
+    14,
+    4.3
+   ],
+   [
+    32,
+    14,
+    4.3
+   ],
+   [
+    40,
+    14,
+    4.3
+   ]
+  ]
+ }
+}

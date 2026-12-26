@@ -8,12 +8,16 @@ namespace WhileYouWereOut.Tests;
 
 /// <summary>What has to be so about any of Andy's block-sized buildings. (docs/plan-map.md, step 4)</summary>
 [TestFixture("city_hall")]
+[TestFixture("jail")]
 public class BuildingTests(string plan)
 {
     // Half as wide as somebody is, on top of how near the building already lets the middle of them get.
     const float Squeeze = 0.05f;
 
-    readonly Building _it = CityHall.Building;
+    readonly Building _it = plan == "jail" ? Jail.Building : CityHall.Building;
+
+    /// <summary>With every gate in it open.</summary>
+    bool Solid(Vector2 at) => _it.IsSolid(at) && _it.GateAt(at) < 0;
 
     static string Root
     {
@@ -33,11 +37,11 @@ public class BuildingTests(string plan)
         var rooms = file.RootElement.GetProperty("rooms").EnumerateArray().ToList();
         Assert.That(_it.Rooms.Select(r => (r.Name, r.X0, r.Z0, r.X1, r.Z1)), Is.EqualTo(rooms.Select(r => (r.GetProperty("name").GetString()!, F(r, "x0"), F(r, "z0"), F(r, "x1"), F(r, "z1")))));
         int doors = 0;
-        foreach (var wall in file.RootElement.GetProperty("walls").EnumerateArray())
+        foreach (var wall in new[] { "walls", "bars", "fences" }.Where(k => file.RootElement.TryGetProperty(k, out _)).SelectMany(k => file.RootElement.GetProperty(k).EnumerateArray()))
         {
             Vector2 from = new(F(wall, "x0"), F(wall, "z0")), to = new(F(wall, "x1"), F(wall, "z1"));
             bool along = from.Y == to.Y;
-            var gaps = wall.GetProperty("openings").EnumerateArray().Where(o => o.GetProperty("kind").GetString() is not ("window" or "hole" or "secret" or "vault" or "roller")).Select(o => (at: F(o, "at"), wide: F(o, "wide"))).ToList();
+            var gaps = wall.GetProperty("openings").EnumerateArray().Where(o => o.GetProperty("kind").GetString() is not ("window" or "hole" or "secret" or "vault" or "roller" or "breach" or "truck" or "hatch" or "cut")).Select(o => (at: F(o, "at"), wide: F(o, "wide"))).ToList();
             doors += wall.GetProperty("openings").EnumerateArray().Count(o => o.GetProperty("kind").GetString() != "window");
             float far = Vector2.Distance(from, to);
             for (float on = 0.05f; on < far; on += 0.1f)
@@ -62,7 +66,7 @@ public class BuildingTests(string plan)
         bool Free(int i, int j)
         {
             var p = start + new Vector2(i, j) * step;
-            return _it.Contains(p) && !_it.IsSolid(p) && !_it.IsSolid(p + Vector2.UnitX * Squeeze) && !_it.IsSolid(p - Vector2.UnitX * Squeeze) && !_it.IsSolid(p + Vector2.UnitY * Squeeze) && !_it.IsSolid(p - Vector2.UnitY * Squeeze);
+            return _it.Contains(p) && !Solid(p) && !Solid(p + Vector2.UnitX * Squeeze) && !Solid(p - Vector2.UnitX * Squeeze) && !Solid(p + Vector2.UnitY * Squeeze) && !Solid(p - Vector2.UnitY * Squeeze);
         }
         while (next.TryDequeue(out var at))
             foreach (var to in new[] { (at.i + 1, at.j), (at.i - 1, at.j), (at.i, at.j + 1), (at.i, at.j - 1) })
@@ -75,7 +79,8 @@ public class BuildingTests(string plan)
     {
         var start = _it.Middle - Vector2.UnitY * (_it.Half.Y + 2.5f);
         var into = new int[_it.Rooms.Count];
-        foreach (var (i, j) in Reached()) if (_it.RoomAt(start + new Vector2(i, j) * 0.25f) is >= 0 and var room) into[room]++;
+        foreach (var (i, j) in Reached()) 
+            for (int room = 0; room < into.Length; room++) if (_it.Rooms[room].Contains(start + new Vector2(i, j) * 0.25f - _it.Middle)) into[room]++;
         for (int i = 0; i < into.Length; i++)
         {
             var room = _it.Rooms[i];
@@ -104,7 +109,7 @@ public class BuildingTests(string plan)
                     var at = on - across * (0.5f + speed / 20 * (float)random.NextDouble());
                     for (int step = 0; step < 40; step++)
                     {
-                        if (_it.IsSolid(at + across * speed / 20)) break;
+                        if (Solid(at + across * speed / 20)) break;
                         at += across * speed / 20;
                     }
                     Assert.That(Vector2.Dot(at - on, across), Is.LessThan(0), $"{at} is through the wall at {on}");
@@ -127,7 +132,7 @@ public class BuildingTests(string plan)
                 float room = 0, most = 0;
                 for (float x = -door.Wide / 2; x <= door.Wide / 2; x += 0.05f)
                 {
-                    room = _it.IsSolid(_it.Middle + door.At + along * x + across * deep) ? 0 : room + 0.05f;
+                    room = Solid(_it.Middle + door.At + along * x + across * deep) ? 0 : room + 0.05f;
                     most = MathF.Max(most, room);
                 }
                 Assert.That(most, Is.GreaterThan(0.5f), $"{door.Name}, {deep} m through it");
@@ -181,7 +186,7 @@ public class BuildingTests(string plan)
             var way = new WayRound();
             while (Vector2.Distance(at, to) > 1.2f && took < 90)
             {
-                StreetChases.Walk(ref at, ref yaw, way.Toward(at, to, 0.05f, _it.IsSolid, (_, _) => false), 4, 0.05f, _it.IsSolid, (_, _) => false);
+                StreetChases.Walk(ref at, ref yaw, way.Toward(at, to, 0.05f, Solid, (_, _) => false), 4, 0.05f, Solid, (_, _) => false);
                 took += 0.05f;
             }
             slowest = MathF.Max(slowest, took);

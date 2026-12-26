@@ -195,6 +195,7 @@ public sealed class StreetCopTests
         Assert.That(street.Heat, Is.EqualTo(1));
 
         Assert.That(Suspicion.Of(default, false, true, false), Is.LessThan(Suspicion.Watches), "running for a bus");
+        Assert.That(Suspicion.Of(new Looks { Reported = true }, false, false, false), Is.AtLeast(Suspicion.Follows), "a neighbor called about them");
         Assert.That(Suspicion.Of(new Looks { Late = true }, false, true, true), Is.GreaterThan(Suspicion.Follows), "running from somebody who's looking right at you");
     }
 

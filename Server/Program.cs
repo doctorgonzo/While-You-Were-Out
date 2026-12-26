@@ -97,6 +97,7 @@ builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
+builder.Services.AddSingleton<Faces>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Traffic>().AddSingleton<Lockup>().AddSingleton<Evidence>().AddSingleton<Testing>();
 builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();

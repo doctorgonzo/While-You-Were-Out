@@ -4,25 +4,25 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// The evidence room at the police station: what the police took off everybody they've busted, which is kept for a day, and how anybody gets
+/// The evidence room at the jail: what the police took off everybody they've busted, which is kept for a day, and how anybody gets
 /// in there after it. Everybody only ever sees and takes their own. (docs/plan-station.md, step 2)
 /// </summary>
 public sealed class Evidence
 {
     public const int KeptFor = 24 * 60 * 60;
     static readonly TimeSpan DoorStaysOpen = TimeSpan.FromSeconds(30), WindowFixedAfter = TimeSpan.FromMinutes(5);
-    const float Reach = 2.5f, Near = 90;
+    const float Reach = 2.5f, Near = 80; // the second's from its walls
 
     readonly Database _database;
     readonly Accounts _accounts;
     readonly Money _money;
     readonly Walkers _walkers;
     readonly Lock _gate = new();
-    DateTime _doorShuts, _gateShuts, _windowFixed;
-    StationRound.Noise _noise;
+    DateTime _westShuts, _eastShuts, _gateShuts, _windowFixed;
+    JailRound.Noise _noise;
 
-    /// <summary>How far behind the cop there is. Filled in by Walls, which runs all of them.</summary>
-    public Func<float> Late = () => 0;
+    /// <summary>How far behind either of the cops there is. Filled in by Walls, which runs all of them.</summary>
+    public Func<int, float> Late = _ => 0;
 
     /// <summary>Which cells somebody's got open. Filled in by Lockup.</summary>
     public Func<int> CellsOpen = () => 0;
@@ -30,13 +30,16 @@ public sealed class Evidence
     /// <summary>Which cells have crewmates of theirs in them. Filled in by Lockup.</summary>
     public Func<long, int> MatesIn = _ => 0;
 
-    /// <summary>Every gate in the bars that's open. (PoliceStation.GateAt)</summary>
+    /// <summary>Which of the lobby's gate and the two side doors are open. (Jail.LobbyGate)</summary>
     public int Gates
     {
         get
         {
-            int cells = CellsOpen();
-            lock (_gate) return cells | (DateTime.UtcNow < _gateShuts ? PoliceStation.LobbyGate : 0);
+            lock (_gate)
+            {
+                var now = DateTime.UtcNow;
+                return (now < _gateShuts ? Jail.LobbyGate : 0) | (now < _westShuts ? Jail.WestDoor : 0) | (now < _eastShuts ? Jail.EastDoor : 0);
+            }
         }
     }
 
@@ -62,28 +65,30 @@ public sealed class Evidence
         app.MapPost("/station/take", Take);
     }
 
-    public bool DoorIsOpen
-    {
-        get { lock (_gate) return DateTime.UtcNow < _doorShuts; }
-    }
-
     bool WindowIsBroken
     {
         get { lock (_gate) return DateTime.UtcNow < _windowFixed; }
     }
 
-    /// <summary>Somebody's going through it, or it was just opened.</summary>
-    public void OpenDoor()
+    /// <summary>Somebody's going through one of them, or it was just opened.</summary>
+    public void OpenDoor(int which)
     {
-        lock (_gate) _doorShuts = DateTime.UtcNow + DoorStaysOpen;
+        var shuts = DateTime.UtcNow + DoorStaysOpen;
+        lock (_gate)
+        {
+            if ((which & Jail.WestDoor) != 0) _westShuts = shuts;
+            if ((which & Jail.EastDoor) != 0) _eastShuts = shuts;
+        }
     }
 
-    public Officer Cop
+    /// <summary>The two on duty in there, where their rounds have them.</summary>
+    public Officer[] Cops
     {
         get
         {
-            float late = Late();
-            lock (_gate) return StationRound.At(Town.Now, late, _noise);
+            float block = Late(JailRound.Block), hall = Late(JailRound.Hall);
+            var now = Town.Now;
+            lock (_gate) return [JailRound.At(JailRound.Block, now, block, _noise), JailRound.At(JailRound.Hall, now, hall, _noise)];
         }
     }
 
@@ -111,48 +116,49 @@ public sealed class Evidence
 
     object? Told(long account, Vector2 here)
     {
-        if (Vector2.Distance(here, new Vector2(PoliceStation.Middle, PoliceStation.Front)) > Near) return null;
+        if (Jail.FarFrom(here) > Near) return null;
         var boxes = BoxesOf(account);
         bool window = WindowIsBroken;
-        int gates = Gates, mates = MatesIn(account);
+        int gates = Gates, cells = CellsOpen(), mates = MatesIn(account);
         lock (_gate)
-            return new { on = true, door = DateTime.UtcNow < _doorShuts, window, gates, mates, noise = _noise.At, from = _noise.From, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
+            return new { on = true, window, gates, cells, mates, noise = _noise.At, fromX = _noise.From.X, fromZ = _noise.From.Y, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
     }
 
     sealed record Way(string? What);
 
-    /// <summary>The side door, which takes picks from outside and nothing from inside, or the window, which takes nothing but makes a noise.</summary>
+    /// <summary>A side door, which takes picks from outside and nothing from inside, or the window, which takes nothing but makes a noise.</summary>
     IResult Open(HttpRequest request, Way given)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (_walkers.FeetOnStreet(who.Id) is not { } feet) return Results.BadRequest("You're not there.");
         if (given.What == "window")
         {
-            if (Vector2.Distance(feet, PoliceStation.OutsideWindow) > Reach && Vector2.Distance(feet, PoliceStation.InsideWindow) > Reach) return Results.BadRequest("You're too far away.");
-            float late = Late();
+            if (Vector2.Distance(feet, Jail.OutsideWindow) > Reach && Vector2.Distance(feet, Jail.InsideWindow) > Reach) return Results.BadRequest("You're too far away.");
+            float late = Late(JailRound.Hall);
             lock (_gate)
             {
                 if (DateTime.UtcNow < _windowFixed) return Results.NoContent();
                 _windowFixed = DateTime.UtcNow + WindowFixedAfter;
-                _noise = new StationRound.Noise(StationRound.Ms(Town.Now) - (long)(late * 1000), StationRound.At(Town.Now, late, _noise).X);
+                _noise = JailRound.Noise.Now(Town.Now, late, _noise);
             }
-            Terminal.Say("HEIST", $"{Terminal.Name(who)} broke the window at the police station", Shade.Loud);
+            Terminal.Say("HEIST", $"{Terminal.Name(who)} broke the window at the jail", Shade.Loud);
             return Results.NoContent();
         }
         if (given.What == "gate")
         {
-            if (Vector2.Distance(feet, new Vector2(PoliceStation.LobbyGateX, PoliceStation.HallAt)) > Reach) return Results.BadRequest("You're too far away.");
-            if (!PoliceStation.IsRestricted(feet)) return Results.BadRequest("It only opens from the other side.");
+            if (Vector2.Distance(feet, Jail.LobbyGateAt) > Reach) return Results.BadRequest("You're too far away.");
+            if (!Jail.IsRestricted(feet)) return Results.BadRequest("It only opens from the other side.");
             OpenGate();
             return Results.NoContent();
         }
         if (given.What != "door") return Results.BadRequest("There's nothing like that.");
-        if (Vector2.Distance(feet, PoliceStation.SideDoor) > Reach) return Results.BadRequest("You're too far away.");
-        if (DoorIsOpen) return Results.NoContent();
-        bool inside = PoliceStation.IsInside(feet.X, feet.Y);
+        var (door, at) = Jail.NearestSideDoor(feet);
+        if (Vector2.Distance(feet, at) > Reach) return Results.BadRequest("You're too far away.");
+        if ((Gates & door) != 0) return Results.NoContent();
+        bool inside = Jail.IsInside(feet);
         if (!inside && !_money.UseTool(who.Id, Toolbelt.Picks)) return Results.BadRequest("It's locked. You need lock picks.");
-        OpenDoor();
-        if (!inside) Terminal.Say("HEIST", $"{Terminal.Name(who)} picked the side door at the police station", Shade.Loud);
+        OpenDoor(door);
+        if (!inside) Terminal.Say("HEIST", $"{Terminal.Name(who)} picked a side door at the jail", Shade.Loud);
         return Results.NoContent();
     }
 
@@ -160,7 +166,7 @@ public sealed class Evidence
     IResult Take(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (_walkers.FeetOnStreet(who.Id) is not { } feet || !PoliceStation.IsRestricted(feet) || Vector2.Distance(feet, PoliceStation.Box) > Reach) return Results.BadRequest("You're too far away.");
+        if (_walkers.FeetOnStreet(who.Id) is not { } feet || !Jail.IsRestricted(feet) || Vector2.Distance(feet, Jail.Box) > Reach) return Results.BadRequest("You're too far away.");
         var took = new Dictionary<string, int>();
         bool more = false;
         lock (_database.Changing)
@@ -188,7 +194,7 @@ public sealed class Evidence
                 _database.Run(empty ? "DELETE FROM evidence WHERE id = $id" : "UPDATE evidence SET tools = $tools WHERE id = $id", c => c.ExecuteNonQuery(), ("$id", id), ("$tools", Toolbelt.Write(tools)));
             }
         }
-        Terminal.Say("HEIST", $"{Terminal.Name(who)} took back {Toolbelt.Describe(took)} from the police station", Shade.Loud);
+        Terminal.Say("HEIST", $"{Terminal.Name(who)} took back {Toolbelt.Describe(took)} from the jail", Shade.Loud);
         return Results.Ok(new { took = Toolbelt.Describe(took), more });
     }
 }

@@ -43,6 +43,7 @@ public sealed class LeavingTests
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         // Something of theirs, or about their place, in as many tables as there are.
         server.Sql("INSERT INTO graffiti (lot, piece, x, y, z, yaw, scale, inside, account, owner, at) VALUES ($0, 1, 1, 1, 1, 0, 1, 0, $1, $2, $3)", neighbor.Lot, going.Id, neighbor.Id, now);
+        server.Sql("INSERT INTO faces (lot, account, saw, until) VALUES (9, $0, 1, $1)", going.Id, now + 5000);
         server.Sql("INSERT INTO marks (item, victim, holder) VALUES ('tv', $0, $1)", neighbor.Id, going.Id);
         server.Sql("INSERT INTO cards (owner, number, robber) VALUES ($0, 1, $1)", going.Id, neighbor.Id);
         server.Sql("INSERT INTO cased (account, lot, thing) VALUES ($0, $1, 'x')", neighbor.Id, going.Lot);

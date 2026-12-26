@@ -28,6 +28,12 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>It's going on in a shop, for whoever's in there with them.</summary>
         public bool Inside;
+
+        /// <summary>The player whose face is showing, or 0 if there's no telling who it is. (Memories)</summary>
+        public long Who;
+
+        /// <summary>They're only going by, so nobody looks twice but somebody who knows them.</summary>
+        public bool Passing;
     }
 
     /// <summary>What there is around the neighbors, for whoever's running them to fill in.</summary>
@@ -57,14 +63,18 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Where to stand at the payphone, and where the phone itself is.</summary>
         public Vector2? Phone, Booth;
+
+        /// <summary>What somebody knows about a player. (Memories)</summary>
+        public Func<int, long, Knowing> Remembers = (_, _) => Knowing.Nothing;
     }
 
     // What they do about a burglar. There's a short list, and the first thing on it that's true is what they do:
     //   1. They're knocked down, soaked, or getting over it.
     //   2. They're in danger, so they get away from it.
     //   3. They've seen a crime, and do what their kind does: call, hide, or fight.
-    //   4. Something's odd, so they stop and watch.
+    //   4. Something's odd, or it's somebody they know about, so they stop and watch.
     //   5. They get on with their day.
+    // Once somebody's seen a burglar's face, anything odd the same person does later is as good as a crime to them. (Memories)
     public sealed partial class Bystanders
     {
         /// <summary>How many of them do anything about a crime, from 0, for nobody, up to 1. It's the one place to turn it down, or off.</summary>
@@ -101,6 +111,7 @@ namespace WhileYouWereOut.Rules
         readonly List<(int who, long what, bool fromHome)> _calls = new List<(int, long, bool)>();
         readonly List<int> _wentHome = new List<int>();
         readonly List<(int lot, Vector2 at)> _shouts = new List<(int, Vector2)>();
+        readonly List<(int who, long player)> _faces = new List<(int, long)>();
 
         static List<T> Take<T>(List<T> list)
         {
@@ -114,6 +125,9 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Whoever's run home and shut the door behind them.</summary>
         public List<int> TakeWentHome() => Take(_wentHome);
+
+        /// <summary>Whoever's got a good look at the face of somebody they'd seen at it, and whose it was.</summary>
+        public List<(int who, long player)> TakeFaces() => Take(_faces);
 
         /// <summary>Everything that's been shouted about a burglar, for the whole street to hear.</summary>
         public List<(int lot, Vector2 at)> TakeShouts() => Take(_shouts);
@@ -135,10 +149,13 @@ namespace WhileYouWereOut.Rules
             Spectacle? crime = null, odd = null;
             foreach (var it in around.Sights)
             {
+                var known = it.Who == 0 ? Knowing.Nothing : around.Remembers(who.Id, it.Who);
+                if (it.Passing && known == Knowing.Nothing) continue;
+                bool wrong = it.Crime || !it.Passing && known == Knowing.Saw; // they know what that one's up to
                 // Somebody at their own house isn't something to phone about. They walk in on it.
-                if (who.Knows.Contains(it.Id) || LivesOn(who.Id, it.Lot) || who.Case != 0 && it.Crime && it.Id != who.Case && who.IsSure || !Sees(who, it, around)) continue;
+                if (who.Knows.Contains(it.Id) || LivesOn(who.Id, it.Lot) || who.Case != 0 && wrong && it.Id != who.Case && who.IsSure || !Sees(who, it, around)) continue;
                 ref var best = ref odd;
-                if (it.Crime) best = ref crime;
+                if (wrong) best = ref crime;
                 if (best is not { } had || Vector2.Distance(it.At, who.At) < Vector2.Distance(had.At, who.At)) best = it;
             }
             if (crime is { } seen)
@@ -146,6 +163,11 @@ namespace WhileYouWereOut.Rules
                 if (who.Case != seen.Id) (who.Case, who.Sure) = (seen.Id, 0);
                 (who.CaseAt, who.CaseLot, who.CaseTold, who.CaseInside, who.SawIt, who.SeesIt) = (seen.At, seen.Lot, seen.Told, seen.Inside, _time, true);
                 who.Sure = seen.Plain ? SureAfter : who.Sure + dt;
+                if (who.IsSure && seen.Crime && seen.Who != 0 && who.Face != (seen.Id, seen.Who) && Vector2.Distance(seen.At, who.At) < Memories.KnowsFace)
+                {
+                    who.Face = (seen.Id, seen.Who);
+                    _faces.Add((who.Id, seen.Who));
+                }
                 if (seen.Armed && Vector2.Distance(seen.At, who.At) < FromArms && who.Doing != Does.Flee)
                 {
                     if (TemperOf(who.Id) == Temper.Fights) Settle(who); // not against that
@@ -158,7 +180,10 @@ namespace WhileYouWereOut.Rules
             }
             who.SeesIt = false;
             if (who.Case != 0 && !who.IsSure && (who.Sure -= dt / 2) <= 0 || _time - who.SawIt > Forgets && who.Doing is Does.Walk or Does.Stare) Settle(who, knows: false);
-            if (odd is { } strange && who.Doing == Does.Walk && who.Knows.Add(strange.Id)) StopAndLook(who, strange.At, strange.Id, new Luck(who.Id ^ strange.Id * 31, 58).Next(3, 6));
+            if (!(odd is { } strange) || who.Doing != Does.Walk || !who.Knows.Add(strange.Id)) return;
+            // Whoever hid from them the first time turns around, without a word.
+            if (strange.Passing && TemperOf(who.Id) == Temper.Hides && around.Remembers(who.Id, strange.Who) == Knowing.Saw) Scare(who, strange.At, strange.Id, quietly: true);
+            else StopAndLook(who, strange.At, strange.Id, new Luck(who.Id ^ strange.Id * 31, 58).Next(3, 6));
         }
 
         static void StopAndLook(Person who, Vector2 at, long what, float lasts) => (who.Doing, who.For, who.Lasts, who.Look, who.What) = (Does.Stare, 0, lasts, at, what);
@@ -346,10 +371,10 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>They get away from it, whichever way that is. Anybody who's gone off across a yard runs back to the sidewalk.</summary>
-        static void Scare(Person who, Vector2 from, long what)
+        static void Scare(Person who, Vector2 from, long what, bool quietly = false)
         {
             var luck = new Luck(who.Id ^ what * 31, 60);
-            if (Vector2.Distance(from, who.At) < 7) who.Yells++;
+            if (!quietly && Vector2.Distance(from, who.At) < 7) who.Yells++;
             if (who.Off.Length() > FarOff)
             {
                 (who.Doing, who.For, who.Hurries) = (Does.Returns, 0, true);

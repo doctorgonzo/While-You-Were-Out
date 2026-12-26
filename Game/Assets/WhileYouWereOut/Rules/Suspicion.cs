@@ -17,6 +17,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>They've got a hand on a dog. It only matters to an officer whose dog it is.</summary>
         public bool Petting;
 
+        /// <summary>One of the neighbors who knows their face has called about them in the last few minutes. That's enough to be followed for. (Memories)</summary>
+        public bool Reported;
+
         /// <summary>What's left of their record, in busts.</summary>
         public float Record;
     }
@@ -45,6 +48,7 @@ namespace WhileYouWereOut.Rules
             if (looks.Crouched) much += 0.35f;
             if (looks.Late) much += 0.35f;
             if (looks.JustRobbed) much += 0.35f;
+            if (looks.Reported) much += Follows;
             if (lingering && looks.ByHouse) much += 0.35f;
             if (running) much += watched ? 0.45f : 0.2f; // from somebody who's looking right at them, it's worse
             return much + Math.Min(0.34f, looks.Record * 0.17f);

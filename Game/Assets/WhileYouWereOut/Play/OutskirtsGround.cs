@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>What's along the roads west of town: lights, power lines, signs, woods, and a lot that nothing's been built on yet. (docs/plan-map.md, step 3)</summary>
+    /// <summary>What's along the roads west of town: lights, power lines, signs, and woods. (docs/plan-map.md, step 3)</summary>
     public sealed partial class Neighborhood
     {
         static Rect RectOf((float x0, float z0, float x1, float z1) lot) => Rect.MinMaxRect(lot.x0, lot.z0, lot.x1, lot.z1);
@@ -65,8 +65,6 @@ namespace WhileYouWereOut.Play
                     LightUp(at, n++ % 2 == 0 ? 1 : -1);
                     if (n % 4 == 0) PutBy("fire_hydrant", at + 5, -road.Half - 0.5f, 0, new Vector3(0.35f, 0.75f, 0.35f));
                 }
-
-            ComingSoon("County Jail", new Vector3(Road.Jail.x1 - 1, Top, (Road.Jail.z0 + Road.Jail.z1) / 2), 270);
         }
 
         /// <summary>The same light there is in front of every house.</summary>
@@ -83,21 +81,7 @@ namespace WhileYouWereOut.Play
             Lamps.Add(lamp, false);
         }
 
-        /// <summary>A board out front, until there's something behind it.</summary>
-        void ComingSoon(string what, Vector3 at, float yaw)
-        {
-            var sign = new GameObject("Coming soon").transform;
-            sign.SetParent(transform, false);
-            sign.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-            var wood = new Color(0.5f, 0.36f, 0.22f);
-            foreach (float x in new[] { -1.3f, 1.3f }) Play.Look.Box("Stake", sign, new Vector3(x, 1.1f, 0), new Vector3(0.12f, 2.2f, 0.1f), wood);
-            Play.Look.Box("Board", sign, new Vector3(0, 1.6f, 0), new Vector3(3.2f, 1.2f, 0.12f), new Color(0.95f, 0.94f, 0.88f));
-            var ink = new Color(0.1f, 0.14f, 0.3f);
-            foreach (var (words, height, tall) in new[] { (what, 1.82f, 0.34f), ("Coming soon", 1.3f, 0.2f) })
-                StreetSign.Write(sign, words, 0.066f, 2.8f, tall, ink, (Vector3.back, height), (Vector3.forward, height));
-        }
-
-        /// <summary>Woods between the roads, thick in some places and thin in others, and none on the two lots.</summary>
+        /// <summary>Woods between the roads, thick in some places and thin in others, and none on the two lots, or in the way around the jail's towers.</summary>
         void PlantOutskirts(Action<float, float> plant)
         {
             const float apart = 9;
@@ -109,7 +93,7 @@ namespace WhileYouWereOut.Play
                 {
                     var at = new Vector2(x + Any() * apart, z + Any() * apart);
                     bool grows = Mathf.PerlinNoise(at.x * 0.021f + 71, at.y * 0.021f + 19) + Any() * 0.4f > 0.72f;
-                    if (!grows || at.x > Road.TownWest || !Road.IsInside(at.x, at.y, _perSide) || Lawns.Any(l => Gap(l, at) < 3) || IsBySideRoad(at.x, at.y, 3)) continue;
+                    if (!grows || at.x > Road.TownWest || !Road.IsInside(at.x, at.y, _perSide) || Gap(Lawns[0], at) < 3 || Gap(Lawns[1], at) < 9 || IsBySideRoad(at.x, at.y, 3)) continue;
                     plant(at.x, at.y);
                 }
         }

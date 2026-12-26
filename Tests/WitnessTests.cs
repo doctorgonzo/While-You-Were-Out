@@ -125,6 +125,58 @@ public sealed class WitnessTests
         Assert.That((street.Who().Doing, street.Who().Late, street.Calls.Count), Is.EqualTo((Does.Walk, 0f, 0)));
     }
 
+    // Somebody they've seen before (Memories)
+
+    const long Them = 9;
+
+    static Street Known(int id, Knowing how, Spectacle what)
+    {
+        var street = new Street(20, id);
+        street.Around.Remembers = (who, player) => who == id && player == Them ? how : Knowing.Nothing;
+        street.Sights.Add(what with { Who = Them });
+        return street;
+    }
+
+    static Spectacle InYard => Burglar(crime: false) with { Lot = -1 };
+    static Spectacle GoingBy => InYard with { Passing = true };
+
+    [Test]
+    public void TheyKnowAFaceOnceTheyreSureAndSayItOnce()
+    {
+        int id = Lives.IdOf(Somebody(Temper.Calls));
+        var street = With(id, Burglar() with { Who = Them });
+        street.Run(2);
+        Assert.That(street.All.TakeFaces(), Is.Empty, "not sure yet");
+        street.Run(2.5f);
+        Assert.That(street.All.TakeFaces(), Is.EqualTo(new[] { (id, Them) }));
+        street.Run(3);
+        Assert.That(street.All.TakeFaces(), Is.Empty);
+        street = With(id, Burglar());
+        street.Run(6);
+        Assert.That(street.All.TakeFaces(), Is.Empty, "a mask gives them nothing");
+        street = With(id, Burglar(crime: false) with { Who = Them });
+        street.Run(6);
+        Assert.That(street.All.TakeFaces(), Is.Empty, "nor does somebody who's only being odd");
+    }
+
+    [Test]
+    public void OddIsEnoughForWhoeverSawThemLastTimeAndNeverForWhoeverWasTold([Values] Knowing how)
+    {
+        var street = Known(Lives.IdOf(Somebody(Temper.Calls)), how, InYard);
+        street.Run(40);
+        Assert.That(street.Calls.Count, Is.EqualTo(how == Knowing.Saw ? 1 : 0));
+    }
+
+    [Test]
+    public void GoingByOnlyGetsALookFromSomebodyWhoKnowsThem([Values] Temper temper, [Values] Knowing how)
+    {
+        var street = Known(Lives.IdOf(Somebody(temper)), how, GoingBy);
+        street.Run(1);
+        Assert.That(street.Who().Doing, Is.EqualTo(how == Knowing.Nothing ? Does.Walk : how == Knowing.Saw && temper == Temper.Hides ? Does.Flee : Does.Stare));
+        street.Run(40);
+        Assert.That((street.Calls.Count, street.Who().Yells, street.All.TakeFaces().Count), Is.EqualTo((0, 0, 0)), "they haven't done anything");
+    }
+
     // What each kind does
 
     [Test]

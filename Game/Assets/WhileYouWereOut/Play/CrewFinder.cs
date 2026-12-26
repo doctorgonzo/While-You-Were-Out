@@ -316,10 +316,9 @@ namespace WhileYouWereOut.Play
                 float along = (from + to) / 2;
                 Words(Spot(Road.At(along, 0)), name, 12, Gui.Palette.Dim, Mathf.Abs(Mathf.Cos(Road.YawAt(along) * Mathf.Deg2Rad)) > 0.7f);
             }
-            foreach (var (name, lot) in new[] { ("City Hall", Road.CityHall), ("Jail", Road.Jail) })
+            foreach (var (name, lot) in new[] { ("City Hall", Road.CityHall), ("Police and jail", Road.Jail) })
                 Words(Spot(new System.Numerics.Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)), name, 12, Gui.Palette.Gold, false);
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
-            if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
             if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);
             if (inCrew)
             {

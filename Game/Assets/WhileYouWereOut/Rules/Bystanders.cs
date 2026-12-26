@@ -56,6 +56,7 @@ namespace WhileYouWereOut.Rules
             internal int CaseLot, Waits;
             internal bool CaseTold, CaseInside, SeesIt, ByRoute, GoesOn, Hurries;
             internal float Sure, SawIt, Held, Shouted, Again;
+            internal (long what, long player) Face; // the last one they got a good look at
             internal bool IsSure => Sure >= SureAfter;
             internal readonly WayRound Around = new WayRound();
         }

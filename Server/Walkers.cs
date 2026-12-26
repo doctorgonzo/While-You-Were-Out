@@ -94,7 +94,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, Spot, Locked?> CellOf = (_, _) => null;
     public Func<long, bool> IsLockedUp = _ => false;
 
-    /// <summary>Behind a shut gate at the police station, which their crew's told.</summary>
+    /// <summary>Behind a shut gate at the jail, which their crew's told.</summary>
     public Func<long, bool> IsInCell = _ => false;
 
     /// <summary>How the station's back rooms are, for somebody near enough to see. Filled in by Evidence.</summary>
@@ -344,7 +344,7 @@ public sealed partial class Walkers(Accounts accounts)
         if (locked is { Held: true })
         {
             // In a cell, that's where they are, whatever their game says. One that's still busy with something else hasn't said where the van is.
-            var at = PoliceStation.IsInCell(locked.Cell, given.At) && given.How == OnFoot ? PoliceStation.KeepIn(locked.Cell, given.At) : locked.At;
+            var at = Jail.IsInCell(locked.Cell, given.At) && given.How == OnFoot ? Jail.KeepIn(locked.Cell, given.At) : locked.At;
             var (along, left) = Road.From(at.X, at.Y);
             var van = given.How is Indoors or Riding && me.At is { } before ? (before.VanX, before.VanZ, before.VanYaw) : (given.VanX, given.VanZ, given.VanYaw);
             given = given with { How = OnFoot, X = along, Y = 0, Z = left, Drone = false, VanX = van.VanX, VanZ = van.VanZ, VanYaw = van.VanYaw };

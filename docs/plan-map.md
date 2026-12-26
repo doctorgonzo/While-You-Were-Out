@@ -316,6 +316,15 @@ With 24 cells, "each as often as before" can't be cell by cell. The best cell sh
 
 **How hard it is to get out shouldn't change by accident.** There are tests that act out hundreds of escapes, raids, and jailbreaks today. Write down how many work now, by cell and by way out. Then move the walls, and set how fast the lock picks and how the cop walks until it's as hard as it was. The best cell and the worst cell should still be different.
 
+**Built, compiled, and every room looked at in Unity, day and night (2026-12-25).** All the gates and doors open the right way, and it draws nearly twice as fast as the street does. Nobody has walked it with the real controls, the sounds haven't been heard, and two real players haven't tried it. What came out different from the plan above:
+
+- **Two cops.** One walks block A and looks in at the showers at the far end for 3 seconds, which is the moment to wait for. The other has the hall, the evidence room's door, and block B. The noise of the window brings the second one, for 4 seconds and not 7, and then they go straight to block B.
+- **Both side doors can be picked,** not only the west one. From the west door to the evidence room is 74 m, all of it down Main Street, and next to nobody made it.
+- **The mess hall's gates stand open,** and so do the library, the infirmary, the control room, the kitchen, the laundry, the staff room, and the holding cell, which has no gate in the model. Booking, visiting, the yard, and both north gates stay shut.
+- **The evidence lockers are along the west wall** of their room. In Andy's plan they're right under the window.
+- **They only come if they hear it.** When somebody's out, or lets somebody out, the nearest cop within 30 m goes after them, and nobody who's still inside is ever lost. The street's own rule, giving up on anybody 30 m off, left cops in here standing where they were: they were sent, gave up, and were sent again.
+- **How hard it is,** beside the old station: alone, 56% from the worst cell and 100% from the best (54% and 97%). With a friend, 21% to 58% (32% to 51%), and in A1 and A7 it's 93% for somebody who waits for the showers. By the window, 140 of 200 (137).
+
 ### Tests
 
 For any building (`BuildingTests`, new):

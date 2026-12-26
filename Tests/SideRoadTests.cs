@@ -37,7 +37,7 @@ public sealed class SideRoadTests
             {
                 var (along, left) = RoadBefore.From(x, z);
                 if (x < Road.JoinsAt) continue; // it was woods, and now it's the outskirts
-                bool matters = Math.Abs(left) <= Road.Edge || Math.Abs(left) <= Road.Back && RoadBefore.HouseAt(along) >= 0 || StorageLot.Contains(x, z) || PoliceStation.Contains(x, z);
+                bool matters = Math.Abs(left) <= Road.Edge || Math.Abs(left) <= Road.Back && RoadBefore.HouseAt(along) >= 0 || StorageLot.Contains(x, z);
                 var now = Road.From(x, z);
                 if (Math.Abs(now.along - along) < 0.005f && Math.Abs(now.left - left) < 0.005f) kept++;
                 else if (matters) Assert.Fail($"{x}, {z} was {along}, {left} and now it's {Road.From(x, z)}");

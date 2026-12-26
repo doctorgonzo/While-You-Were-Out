@@ -120,12 +120,26 @@ def box(points): return [f(p[a] for p in points) for f in (min, max) for a in ra
 
 
 # What nobody bumps into: doors, which open, and whatever's on a wall or over your head.
-PASSED = ("door", "vent_grate", "chandelier", "now_serving", "elevator")
-SHUT = ("hole", "secret", "vault", "roller")
+PASSED = ("door", "vent_grate", "chandelier", "now_serving", "elevator", "jail_gate", "jail_cell_front", "tunnel", "bedsheet", "poster", "speaker", "sign_", "chart")
+SHUT = ("hole", "secret", "vault", "roller", "breach", "truck", "hatch", "cut")
+# Ways into the back of the jail that nobody has a key to.
+LOCKED = ()
+
+
+# Where something's better off than in Andy's plan. Those lockers were right under the window you climb in by.
+MOVED = {("evidence_lockers", 27.6): (26.55, -32.2, 90), ("evidence_lockers", 28.9): (26.55, -30.9, 90), ("evidence_lockers", 30.2): (26.55, -29.6, 90), ("evidence_lockers", 31.5): (26.55, -28.3, 90)}
+
+
+def find(model):
+    """Some of them are in another folder here."""
+    if os.path.exists(os.path.join(MODELS, model + ".fbx")): return model
+    name = model.split("/")[-1]
+    return next(f for f in os.listdir(MODELS) if os.path.exists(os.path.join(MODELS, f, name + ".fbx"))) + "/" + name
 
 
 def footprint(model, x, z, yaw, up):
     name = model.split("/")[-1]
+    model = find(model)
     if up > 0.5 or any(p in name for p in PASSED): return
     whole = box([p for _, _, points, _ in parts(model) for p in points])
     lumps = [whole]
@@ -170,6 +184,9 @@ def f(v):
 
 def main(name):
     with open(os.path.join(ROOT, "art", "plans", name + "_plan.json"), encoding="utf-8") as file: plan = json.load(file)
+    for p in plan["furniture"]:
+        to = MOVED.get((p["model"].split("/")[-1], p["x"]))
+        if to: p["x"], p["z"], p["yaw"] = to
     title = "".join(w.capitalize() for w in name.split("_")) + "Plan"
     out = ["using System.Collections.Generic;", "", "namespace WhileYouWereOut.Rules", "{",
            "    /// <summary>Andy's plan, in meters from the middle of the lot. Made by art/plans/make_plan.py from art/plans/%s_plan.json, so change it there.</summary>" % name,
@@ -184,11 +201,14 @@ def main(name):
 
     table("Sections", "(string model, float x, float z)", ['("%s", %s, %s)' % (s["model"], f(s["x"]), f(s["z"])) for s in plan["sections"]])
     table("Rooms", "(string name, float x0, float z0, float x1, float z1)", ['("%s", %s)' % (r["name"], ", ".join(f(r[k]) for k in ("x0", "z0", "x1", "z1"))) for r in plan["rooms"]])
+    # Bars and fences: walls that anybody can see through. They're counted on from the walls.
+    bars = [{**b, "thick": 0.2, "height": b.get("height", 3)} for b in plan.get("bars", []) + plan.get("fences", [])]
     table("Walls", "(float x0, float z0, float x1, float z1, float thick, float tall)", ["(%s)" % ", ".join(f(w[k]) for k in ("x0", "z0", "x1", "z1", "thick", "height")) for w in plan["walls"]])
+    if bars: table("Bars", "(float x0, float z0, float x1, float z1, float thick, float tall)", ["(%s)" % ", ".join(f(w[k]) for k in ("x0", "z0", "x1", "z1", "thick", "height")) for w in bars])
     # A window's a hole nobody fits through, so it's as good as a wall.
     table("Openings", "(int wall, float at, float wide, float tall, bool shut, string name)",
-          ['(%d, %s, %s, %s, %s, "%s")' % (i, f(o["at"]), f(o["wide"]), f(o["to"]), "true" if o["kind"] in SHUT else "false", o["name"])
-           for i, w in enumerate(plan["walls"]) for o in w["openings"] if o["kind"] != "window"])
+          ['(%d, %s, %s, %s, %s, "%s")' % (i, f(o["at"]), f(o["wide"]), f(o.get("to", 2.4)), "true" if o["kind"] in SHUT or o["name"] in LOCKED else "false", o["name"])
+           for i, w in enumerate(plan["walls"] + bars) for o in w["openings"] if o["kind"] != "window"])
     table("Furniture", "(string model, float x, float z, float yaw, float up)", ['("%s", %s)' % (p["model"].split("/")[-1], ", ".join(f(p[k]) for k in ("x", "z", "yaw", "up"))) for p in plan["furniture"]])
     table("Lamps", "(float x, float up, float z)", ["(%s, %s, %s)" % (f(x), f(y), f(z)) for lamps in plan["lights"].values() for x, z, y in lamps])
     solid = built_in(plan) + [b for p in plan["furniture"] for b in footprint(p["model"], p["x"], p["z"], p["yaw"], p["up"])]

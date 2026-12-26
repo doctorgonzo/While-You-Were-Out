@@ -202,9 +202,11 @@ public sealed partial class Robberies : BackgroundService
     readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes)
+    readonly Faces _faces;
+
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces)
     {
-        (_town, _shops, _hideouts, _scenes) = (town, shops, hideouts, scenes);
+        (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.Police = PoliceOut;
         _trouble = new Trouble(database);
@@ -449,9 +451,9 @@ public sealed partial class Robberies : BackgroundService
             lock (job)
             {
                 bool told = job.PoliceKnow;
-                foreach (var (at, inside, crime, armed, lit) in job.InPlainSight())
+                foreach (var (at, inside, crime, armed, lit, who) in job.InPlainSight())
                     // Somebody who's only in the yard has a number of their own, or having stared at that they'd miss what comes after it.
-                    seen.Add(new Spectacle { Id = crime ? number : number + 1, At = Road.OutOfLot(lot, at.X, at.Z), Lot = lot, Crime = crime, Told = told, Armed = armed, Lit = lit, Inside = inside });
+                    seen.Add(new Spectacle { Id = crime ? number : number + 1, At = Road.OutOfLot(lot, at.X, at.Z), Lot = lot, Crime = crime, Told = told, Armed = armed, Lit = lit, Inside = inside, Who = Math.Max(0, who) });
             }
         }
         return seen;
@@ -460,6 +462,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Whoever saw it is through to the police. False if the burglar's gone already, or they'd heard.</summary>
     public bool CallFromStreet(int lot, long number)
     {
+        number &= ~1L; // it's one more for somebody who's only in the yard, which is enough for whoever knows them
         if (OnStreet(lot, number) is not { } job) return false;
         lock (job.Gate)
         {
@@ -497,6 +500,12 @@ public sealed partial class Robberies : BackgroundService
         if (!Lives.IsHome(job.Lot, Town.Clock, ResidentLate(job.Lot)) && !RanHome(job.Lot) || !inside.ComeHome(Residents.TemperOf(job.Lot), byDoor: true)) return;
         job.TheyreOut = false;
         Terminal.Say("HEIST", $"lot {job.Lot} ► whoever lives there just got home", Shade.Loud);
+    }
+
+    /// <summary>One of the neighbors got a good look at them. Nothing in the game says so. (docs/plan-people.md, step 4)</summary>
+    public void RememberFace(int lot, long account, bool robbed)
+    {
+        if (_faces.Saw(lot, account, robbed)) Terminal.Say("HEIST", $"lot {lot}  whoever lives there will know {_accounts.Logged(account)} next time");
     }
 
     /// <summary>Whoever lives there turns up in the middle of it. Says how it went.</summary>
@@ -628,7 +637,7 @@ public sealed partial class Robberies : BackgroundService
         // Only the ones that aren't anybody's. A player who's home can look out of their own window.
         foreach (int by in BreakIn.LotsBy(lot))
             if (by / 2 < perSide && Business.On(by) == null && _houses.OnLot(by) == null && _hideouts.On(by) == null && (Residents.IsHome(by, Town.Day, hour) || RanHome(by)))
-                job.LivesNear(lot, by, StandIns.For(by), Residents.IsBedtime(hour) && !RanHome(by));
+                job.LivesNear(lot, by, StandIns.For(by), Residents.IsBedtime(hour) && !RanHome(by), account => _faces.Of(by, account) == Knowing.Saw);
     }
 
     bool IsBeingRobbed(int lot) => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && !j.Ended);
@@ -977,6 +986,9 @@ public sealed partial class Robberies : BackgroundService
             foreach (var robber in job.Referee.Job.Robbers) (robber.Can, robber.OnPhone) = (_walkers.CanOf(robber.Account), _walkers.IsOnPhone(robber.Account)); // so the others see it
             if (job.TheyreOut) SeeWhoComesHome(job);
             job.Reply = job.Referee.Hear(text, left);
+            // Whoever's seen them will know them. A player who lives there has a tape for that, and a clerk's gone home by tomorrow.
+            foreach (var (lot, account) in job.Referee.Job.TakeFaces())
+                if (lot >= 0 || job.Owner == null && job.Referee.Job.House.Business == null) RememberFace(lot >= 0 ? lot : job.Lot, account, robbed: lot < 0);
             // Every report gets a line of its own here, in place of the usual one for a request.
             Terminal.NoRequestLine(request.HttpContext);
             Terminal.Say("HEIST", $"lot {job.Lot}  #{given.Number,-5} {job.Referee.Job.Time,7:0.00}s  {Stopwatch.GetElapsedTime(began).TotalMilliseconds,6:0.00} ms  {Terminal.Short(text.TrimEnd('\n').Replace("\n", " | "), 90)}", Shade.Chatter);

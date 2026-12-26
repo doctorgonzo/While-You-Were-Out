@@ -351,7 +351,7 @@ namespace WhileYouWereOut.Rules
                 (best, nearest, part) = (found, far, bend ? Legs.Length + i : i);
             }
             // Anywhere on the main road or its sidewalks is on the main road, junction or not.
-            if (nearest <= Edge || StorageLot.Contains(x, z) || PoliceStation.Contains(x, z)) return best;
+            if (nearest <= Edge || StorageLot.Contains(x, z)) return best;
             var west = West.From(p, nearest);
             if (west.far < nearest) (best, nearest, part) = ((west.along, west.left), west.far, FirstWest + West.PieceIndex(west.along));
             if (nearest <= Edge) return best;
