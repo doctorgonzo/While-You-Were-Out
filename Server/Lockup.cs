@@ -202,7 +202,7 @@ public sealed partial class Lockup
         {
             _crews.GetOut(account);
             // A crew's van stays with the crew. Anybody else's is out front when they get out.
-            if (_walkers.MatesOf(account).Count == 0) _walkers.MoveVan(account, Jail.VanAlong, Jail.VanLeft, Jail.VanYaw);
+            if (_walkers.MatesOf(account).Count == 0) _walkers.MoveVanUnseen(account, Jail.VanAlong, Jail.VanLeft, Jail.VanYaw, () => _walkers.IsInCell(account));
         }
         if (save)
             lock (_database.Changing)

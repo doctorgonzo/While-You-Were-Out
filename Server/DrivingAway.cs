@@ -58,7 +58,7 @@ public sealed partial class Robberies
     /// <summary>
     /// The job's van is the one on the street, and it stays right where they parked it, whether that was to rob this place or the one next door.
     /// It's also how it comes back after being driven off, for whoever's still in there. If it isn't outside when its driver goes in, it comes to
-    /// where it always starts, the same as on the street. (ParkAtJob) Called with the gate held, and before a new job of theirs counts as one, or as
+    /// where it always starts, or beside it, the same as on the street. (ParkAtJob) Called with the gate held, and before a new job of theirs counts as one, or as
     /// somebody who was only shopping starts robbing the place.
     /// </summary>
     void MindVan(Job job, bool goingIn = false)
@@ -68,7 +68,16 @@ public sealed partial class Robberies
         if (_jobs.Values.Any(j => j.Robber == leads && !j.Ended && !(goingIn && j == job))) return; // then the job says where it is
         var inside = job.Referee.Job;
         if (ParkedAt(leads, job.Lot) is { } parked) inside.BringVan(RobberOf(job), JobVan.IsUsual(parked, inside.House.Van) ? new JobVan(inside.House.Van, 270, 0) : parked);
-        else if (goingIn && leads == job.Robber && inside.IsVanGone(RobberOf(job))) inside.BringVan(RobberOf(job), new JobVan(inside.House.Van, 270, 0));
+        else if (goingIn && leads == job.Robber)
+        {
+            // Beside whatever's in the usual spot, if there's anything there.
+            var (map, yaw) = _walkers.SpotAtJob(leads, job.Lot);
+            var at = Road.InLot(job.Lot, map.X, map.Y);
+            var usual = new JobVan(inside.House.Van, 270, 0);
+            var beside = BreakIn.CanStay(new Vector3(at.X, 0, at.Y), (yaw - Road.Lot(job.Lot).yaw + 720) % 360);
+            if (beside is { } free && !JobVan.IsUsual(free, usual.At)) inside.BringVan(RobberOf(job), free);
+            else if (inside.IsVanGone(RobberOf(job))) inside.BringVan(RobberOf(job), usual);
+        }
     }
 
     /// <summary>What their game's told as the job starts: where the van is, in the house's own space, or null if it's where every house has it.</summary>

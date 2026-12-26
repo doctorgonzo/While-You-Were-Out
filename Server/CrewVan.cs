@@ -5,7 +5,7 @@ namespace WhileYouWereOut.Server;
 
 /// <summary>
 /// The crew van, which is the leader's. Only the leader drives it, one rides up front, and two in the back. Everybody else's own van
-/// waits at home. It goes to whoever leads next, with what's in it, and a leader who drives off from a job ends it for everybody.
+/// goes home once nobody's looking, and waits there. It goes to whoever leads next, with what's in it, and a leader who drives off from a job ends it for everybody.
 /// (docs/plan-crews.md, stage 6)
 /// </summary>
 public sealed partial class Crews
@@ -69,15 +69,17 @@ public sealed partial class Crews
         lock (_gate) _seats.Remove(account);
     }
 
-    /// <summary>They've joined somebody, so their own van waits at home.</summary>
-    void SendVanHome(long account)
+    /// <summary>
+    /// They ride with somebody now, or they've given up the lead, so their own van waits at home. It stays where it is until nobody would see it go.
+    /// </summary>
+    void SendVanHome(long account, Func<bool> still)
     {
         int lot = database.Run("SELECT lot FROM houses WHERE account = $account", c => c.ExecuteScalar() is long at ? (int)at : -1, ("$account", account));
         if (lot < 0) return;
         var spot = new HouseLayout().Van; // where every house has it
         var map = Road.OutOfLot(lot, spot.X, spot.Z);
         var (along, left) = Road.From(map.X, map.Y);
-        walkers.MoveVan(account, along, left, (Road.Lot(lot).yaw + 270) % 360);
+        walkers.MoveVanUnseen(account, along, left, (Road.Lot(lot).yaw + 270) % 360, still);
     }
 
     /// <summary>Somebody else leads now, so the van's theirs, right where it is, with everything in it. Called with the gate held.</summary>
@@ -86,9 +88,9 @@ public sealed partial class Crews
         _seats.Remove(to);
         _seats.Remove(from);
         money.HandHaul(from, to);
-        if (walkers.VanOf(from) is not { } van) return;
-        walkers.MoveVan(to, van.x, van.z, van.yaw, crews: true);
-        SendVanHome(from);
+        if (walkers.VanOf(from) == null) return;
+        walkers.SwapVans(from, to);
+        SendVanHome(from, () => LeaderOf(from) != from);
         Terminal.Say("CREW", $"{accounts.Logged(to)} has the crew van now");
     }
 

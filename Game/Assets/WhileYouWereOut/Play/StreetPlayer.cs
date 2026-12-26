@@ -1162,7 +1162,7 @@ namespace WhileYouWereOut.Play
                 if (leader != null)
                 {
                     Looking = $"{leader.name} drives";
-                    LookingDetail = "Yours waits at home";
+                    LookingDetail = "Yours waits until you leave the crew";
                     return;
                 }
                 Prompt = "Get in the van";

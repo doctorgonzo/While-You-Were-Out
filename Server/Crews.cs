@@ -407,7 +407,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             _posted.Remove(account);
             if (crew.Members.Count >= Most) _posted.Remove(crew.Leader);
             _lastOn[account] = DateTime.UtcNow;
-            SendVanHome(account);
+            SendVanHome(account, () => LeaderOf(account) is { } leads && leads != account);
             Save(crew);
             Terminal.Say("CREW", $"{accounts.Logged(account)} joined {Named(crew)} ({crew.Members.Count} of {Most})");
             Metrics?.Note("joined", how, people: crew.Members.Count);

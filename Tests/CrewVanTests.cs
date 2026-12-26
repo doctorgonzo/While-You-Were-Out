@@ -23,14 +23,6 @@ public sealed class CrewVanTests
         return all;
     }
 
-    /// <summary>Does what their game would with a van the server's moved. Returns the number it goes by.</summary>
-    static int Moved(Player p, out JsonElement to)
-    {
-        to = Here(p, "foot").GetProperty("put");
-        Assert.That(to.ValueKind, Is.EqualTo(JsonValueKind.Object), "their van's been moved");
-        return to.GetProperty("moves").GetInt32();
-    }
-
     static int Ride(Player p, int seat) => p.Need("POST", "/crew/ride", new { seat }).GetProperty("seat").GetInt32();
 
     [Test]
@@ -66,22 +58,14 @@ public sealed class CrewVanTests
         var crew = CrewOf(server, "Amy", "Ben", "Cal", "Dee");
         var (amy, ben, cal, dee) = (crew[0], crew[1], crew[2], crew[3]);
 
-        // Joining sends your van home, and what your game says about it doesn't count until it's caught up.
-        int moves = Moved(ben, out var home);
-        var spot = Road.OutOfLot(ben.Lot, 4, -5.5f);
-        var at = Road.At(home.GetProperty("x").GetSingle(), home.GetProperty("z").GetSingle());
-        Assert.That(System.Numerics.Vector2.Distance(at, spot), Is.LessThan(0.1f), "outside their own house");
-        Here(ben, "foot", vanX: 40);
-        Assert.That(Mate(Here(amy, "foot"), "Ben").GetProperty("vanX").GetSingle(), Is.EqualTo(home.GetProperty("x").GetSingle()).Within(0.1f));
-        Assert.That(Here(ben, "foot", vanX: home.GetProperty("x").GetSingle(), vanZ: home.GetProperty("z").GetSingle(), moves: moves).GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "it's caught up");
+        // They're all standing right here, so nobody's van goes home yet. (VansStayTests)
+        const int moves = 0;
         Assert.That(Here(amy, "foot").GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "the leader's stays where it is");
 
         Assert.That(amy.Ask("POST", "/crew/ride", new { seat = 1 }).text, Does.Contain("drives"));
         Assert.That(Ride(ben, 1), Is.EqualTo(1));
         Assert.That(Ride(cal, 1), Is.EqualTo(2), "up front's taken, so it's the back");
         Assert.That(Ride(dee, 2), Is.EqualTo(3));
-
-        Assert.That(home.GetProperty("crews").GetBoolean(), Is.False);
 
         // They're wherever it goes, whatever their own games say.
         Here(amy, "van", x: 12);
@@ -107,7 +91,8 @@ public sealed class CrewVanTests
         using var server = new TestServer();
         var crew = CrewOf(server, "Amy", "Ben", "Cal");
         var (amy, ben, cal) = (crew[0], crew[1], crew[2]);
-        int bens = Moved(ben, out _);
+        // They all stopped in the same place, so his was put beside the others.
+        int bens = Here(ben, "foot").GetProperty("put") is { ValueKind: JsonValueKind.Object } put ? put.GetProperty("moves").GetInt32() : 0;
         Ride(ben, 1);
         Ride(cal, 2);
         Here(amy, "van", x: 14);

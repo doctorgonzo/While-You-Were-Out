@@ -1,0 +1,154 @@
+using System.Numerics;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// Somebody whose game's gone quiet, whether they quit or their internet dropped. If anybody can see them they stand there for a minute, and then they
+/// drive off in their van, or walk if it's nowhere near, until nobody can. It's only how it looks: they aren't playing, so they see nothing, they're
+/// in nobody's way, and they don't take up a place. Whoever the police are after stays right there and gets arrested. (docs/plan-seamless.md)
+/// </summary>
+public sealed partial class Walkers
+{
+    const float SeesInside = 40; // meters, for somebody who's in a building
+    const float Ahead = 4.5f, TooClose = 2.2f;
+    static readonly TimeSpan MindsQuiet = TimeSpan.FromSeconds(0.1), StuckFor = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan GettingIn = TimeSpan.FromSeconds(2.5); // everybody's game shows them climb in, which takes up to 1.7 (Boarding)
+    readonly object _minding = new();
+    DateTime _minded;
+
+    sealed class Quitting
+    {
+        public bool Hidden, VanHidden; // nobody can see them, or it. Once that's so, they're gone
+        public Departure? Way;
+        public float So; // seconds along it
+        public bool ToVan;
+        public DateTime Ran = DateTime.UtcNow, Moved = DateTime.UtcNow, GetsIn;
+    }
+
+    /// <summary>Whether they're still there to be looked at, though their game's gone quiet.</summary>
+    static bool IsLingering(Person person) => person.Quit is { Hidden: false } or { VanHidden: false };
+
+    /// <summary>Where they are, for as long as anybody can see them there.</summary>
+    static Vector2? StoodAt(Person person) => person is { Quit.Hidden: false, At: { } at } && at.How != Indoors ? at.How == Driving ? at.VanAt : at.At : null;
+
+    /// <summary>Moves everybody who's quit along. Their own locks and everybody else's are asked first, and only then is anything held.</summary>
+    void MindQuiet()
+    {
+        var now = DateTime.UtcNow;
+        List<(long id, Person person)> quitters = [];
+        List<(long id, Vector2 at)>? eyes = null;
+        lock (_minding)
+        {
+            if (now - _minded < MindsQuiet) return;
+            _minded = now;
+            foreach (var (id, person) in _people)
+                if (person.At != null && now - person.Heard > GoneAfter) quitters.Add((id, person));
+        }
+        foreach (var (id, person) in quitters)
+        {
+            if (person.At is not { } last) continue;
+            // The job has them, or they're at home with a game that's got nothing to say.
+            if (Inside(id) != null || last.How is AtHome or Indoors && HomeLot(id) != null)
+            {
+                person.Quit = null;
+                continue;
+            }
+            eyes ??= Eyes();
+            bool wanted = Pursuit?.IsWanted(id) == true || Paint?.Heat(id) >= 3, crew = LeaderOf(id) != null;
+            // They're in the cell as soon as they're caught, but whoever's looking sees the police car take them.
+            bool taken = (IsLockedUp(id) || IsInCell(id)) && Jail.FarFrom(last.At) > 0 || HidingIn(id) != null;
+            var car = SeenRiding(id); // asked after that, so nobody's missed who's only just been caught
+            int seat = SeatOf(id);
+            var ride = seat > 0 && LeaderOf(id) is { } driver ? VanOf(driver) : null;
+            bool robbed = last.How == AtHome && Road.LotAround(last.At) is var on && _people.Keys.Any(k => Inside(k)?.Lot == on);
+            bool Seen(Vector2 at, float within) => eyes.Exists(e => e.id != id && Vector2.Distance(e.at, at) < within);
+            lock (_parking)
+            lock (person)
+            {
+                if (DateTime.UtcNow - person.Heard < GoneAfter || person.At is not { } at) continue; // they're back
+                var quit = person.Quit;
+                if (quit == null)
+                {
+                    person.Quit = quit = new Quitting();
+                    at = at with { Flags = 0, Phone = false, UnitUp = false, Time = at.Time + (now - person.Heard).TotalSeconds };
+                }
+                float dt = Math.Min(1, (float)(now - quit.Ran).TotalSeconds);
+                quit.Ran = now;
+                if (car is { } police)
+                {
+                    var (along, left) = Road.From(police.at.X, police.at.Y);
+                    at = at with { How = Riding, X = along, Y = 0, Z = left, Yaw = police.yaw, Drone = false, Time = at.Time + dt };
+                    taken = false;
+                }
+                else if (at.How == Riding)
+                    at = ride is { } van ? at with { X = van.x, Y = 0, Z = van.z, Yaw = van.yaw, Time = at.Time + dt }
+                        : taken ? at : Beside(at with { How = OnFoot, Time = at.Time + dt }, at.At, at.Yaw); // the crew's gone on without them
+                if (!quit.Hidden && !taken && car == null && !wanted && !robbed && now - person.Heard > TimeSpan.FromSeconds(Departure.Stands) && !IsLockedUp(id)) at = Leave(id, person, quit, at, crew, dt, now);
+                bool inside = at.How == AtHome || Jail.FarFrom(at.At) <= 0;
+                if (taken || robbed || at.How == Indoors || !Seen(at.How == Driving ? at.VanAt : at.At, inside ? SeesInside : SeesVan)) quit.Hidden = true;
+                if (!Seen(at.VanAt, SeesVan)) quit.VanHidden = true;
+                person.At = at;
+            }
+        }
+    }
+
+    static Spot Beside(Spot spot, Vector2 van, float yaw)
+    {
+        var door = Departure.Door(van, yaw);
+        var (along, left) = Road.From(door.X, door.Y);
+        return spot with { X = along, Y = 0, Z = left, Yaw = yaw };
+    }
+
+    /// <summary>A bit farther along. Called with the parking lock and theirs held.</summary>
+    Spot Leave(long id, Person person, Quitting quit, Spot at, bool crew, float dt, DateTime now)
+    {
+        if (now - quit.GetsIn < GettingIn) return at with { Time = at.Time + dt };
+        if (quit.Way == null)
+        {
+            bool canDrive = !crew && Departure.Drive(at.VanAt, at.VanYaw) != null; // a crew's van stays with the crew
+            if (at.How == Driving) quit.Way = canDrive ? Departure.Drive(at.VanAt, at.VanYaw) : null;
+            else if (at.How == OnFoot && at.Y < 0.5f && IsByRoad(at.At))
+            {
+                quit.ToVan = canDrive && Vector2.Distance(at.At, at.VanAt) < Departure.WalksToVan;
+                quit.Way = quit.ToVan ? Departure.ToVan(at.At, at.VanAt, at.VanYaw) : Departure.Walk(at.At);
+            }
+            if (quit.Way == null) return at; // they stay there till nobody's looking
+            (quit.So, quit.Moved) = (0, now);
+            at = at with { Drone = false, Radio = at.How == Driving || quit.ToVan ? at.Radio : 0 };
+        }
+        var (to, yaw) = quit.Way.At(quit.So + dt);
+        if (at.How == Driving && now - quit.Moved < StuckFor && IsInTheWay(id, to, yaw)) return at;
+        (quit.So, quit.Moved) = (quit.So + dt, now);
+        var (along, left) = Road.From(to.X, to.Y);
+        at = at.How == Driving ? at with { VanX = along, VanZ = left, VanYaw = yaw, Time = at.Time + dt } : at with { X = along, Y = 0, Z = left, Yaw = yaw, Pitch = 0, Time = at.Time + dt };
+        if (quit.So < quit.Way.Takes) return at;
+        if (quit.ToVan)
+        {
+            (quit.ToVan, quit.Way, quit.GetsIn) = (false, null, now);
+            return at with { How = Driving };
+        }
+        (quit.Hidden, quit.VanHidden) = (true, quit.VanHidden || at.How == Driving); // as far as the road goes
+        return at;
+    }
+
+    /// <summary>On the road, the sidewalk, or somebody's front yard, with nothing to walk through on the way out.</summary>
+    static bool IsByRoad(Vector2 at)
+    {
+        if (Math.Abs(Road.From(at.X, at.Y).left) <= Road.Edge + 0.5f) return true;
+        int lot = Road.LotAround(at);
+        return lot >= 0 && IsOnLot(lot, at) && Road.InLot(lot, at.X, at.Y).Y < 0;
+    }
+
+    bool IsInTheWay(long id, Vector2 at, float yaw)
+    {
+        var front = at + new Vector2(MathF.Sin(yaw * MathF.PI / 180), MathF.Cos(yaw * MathF.PI / 180)) * Ahead;
+        foreach (var (other, person) in _people)
+        {
+            if (other == id || person.At is not { } there || person.Quit is { Hidden: true, VanHidden: true }) continue;
+            if (there.How == OnFoot && person.Quit is not { Hidden: true } && Vector2.Distance(there.At, front) < TooClose) return true;
+            if (Vector2.Distance(there.VanAt, front) < TooClose) return true;
+        }
+        return false;
+    }
+}
