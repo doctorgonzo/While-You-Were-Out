@@ -71,6 +71,7 @@ public sealed partial class Walkers(Accounts accounts)
         public DateTime SaidAt;
         public int SaidIs;
         public bool Drove; // it's been moved since, by them
+        public DateTime DroveAt; // and when they were last at the wheel of it
         public int? JobAt; // the lot their van's been parked outside, for as long as they're robbing it
         public DateTime LockedAt; // when they were last in a cell. Being let go puts them by the door
         public int Dumped; // how many trash cans they've had emptied on them
@@ -250,6 +251,8 @@ public sealed partial class Walkers(Accounts accounts)
             PutVan(account, x, z, yaw, crews);
         }
     }
+
+    static readonly TimeSpan StillDriving = TimeSpan.FromSeconds(5);
 
     void PutVan(long account, float x, float z, float yaw, bool crews)
     {
@@ -464,7 +467,10 @@ public sealed partial class Walkers(Accounts accounts)
                 var (along, left) = Road.From(on.at.X, on.at.Y);
                 spot = spot with { How = on.seat == 0 ? Driving : spot.How == Driving ? Indoors : spot.How, VanX = along, VanZ = left, VanYaw = on.yaw };
                 me.Drove = true;
+                if (on.seat == 0) me.DroveAt = now;
             }
+            // They've just driven it off the job, and their game hasn't got as far as saying so. It isn't parked, so it isn't in anybody's way.
+            else if (driven == null && given.How == Indoors && now - me.DroveAt < StillDriving) spot = spot with { How = Driving };
             else if (driven == null) me.Drove = false;
             // Only when it's just been parked, so nobody's moves because of somebody who came later.
             if (!me.Drove && !parked && spot.How != Driving && (!me.Out || now - me.Heard > GoneAfter || me.At is not { } then || then.How == Driving || Vector2.Distance(then.VanAt, spot.VanAt) > 0.1f))

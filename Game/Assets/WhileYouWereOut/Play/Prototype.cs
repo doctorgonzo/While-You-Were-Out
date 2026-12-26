@@ -1712,7 +1712,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The server's moved your van: home when you join a crew, or to where the crew's is when you start leading it.</summary>
         void PutVan(StreetPlayer.Pose to, bool crews)
         {
-            if (crews && _jobVan != null) return; // you've just taken the wheel of it, and the job knows where it is
+            if (_jobVan != null && (crews || BreakIn.Me.Seat == 0)) return; // you're at the wheel of it, and the job knows where it is
             if (Walker) Walker.PutVan(to, crews);
             else _parked = to;
             if (!Walker && Street && Street.Van && Street.Van.gameObject.activeSelf) Street.ParkVan(to);
