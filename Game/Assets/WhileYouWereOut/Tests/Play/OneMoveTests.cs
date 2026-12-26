@@ -387,6 +387,221 @@ public sealed class OneMoveTests
         Object.Destroy(eyes.gameObject);
     }
 
+    /// <summary>Somebody robbing a house gets in their van and out again, seen from the street. The break-in draws them on foot, and the street draws the rest.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator ABurglarClimbsIntoTheVanOnAJob()
+    {
+        yield return OnTheStreet(l => l.House.Business == null);
+        var street = _game.Street;
+        var people = Passersby.Open(street, null);
+        typeof(Passersby).GetField("_wait", Hidden).SetValue(people, float.MaxValue);
+        var hear = typeof(Passersby).GetMethod("Hear", Hidden, null, new[] { typeof(Passersby.Spot) }, null);
+        var police = SharedPolice.For(street);
+        int lot = street.NumberOf(_lot);
+        var (at, turned) = Parking.Outside(lot);
+        var van = Up(at, 0);
+        var beside = van + Quaternion.Euler(0, turned, 0) * new Vector3(2, 0, 0.5f);
+        const int who = 5;
+        double clock = 100;
+        float next = Time.time;
+        Transform Theirs() => people.GetComponentsInChildren<Transform>(true).First(t => t.name == "Their van");
+        IEnumerator Pass(string name, bool seated, float seconds)
+        {
+            var was = Vector3.positiveInfinity;
+            float both = 0;
+            bool climbed = false;
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                clock += Time.deltaTime;
+                people.News.Hear();
+                if (Time.time >= next)
+                {
+                    next += 0.1f;
+                    var stands = seated ? van : beside;
+                    var now = new Passersby.Spot { key = who, how = seated ? Passersby.Driving : Passersby.AtHome, job = lot + 1, outfit = "male_dad", van = "", time = clock, vanYaw = turned };
+                    (now.x, now.z) = Road.From(stands.x, stands.z);
+                    (now.vanX, now.vanZ) = Road.From(van.x, van.z);
+                    hear.Invoke(people, new object[] { now });
+                    var inside = _lot.FromStreet(stands);
+                    police.Hear(new[] { new OnlineHouse.PoliceText { lot = lot, sirens = -1, burglars = new[] { new OnlineHouse.BurglarText { key = who, x = inside.x, z = inside.z, outfit = "male_dad" } } } });
+                }
+                yield return null;
+                var walks = people.BodyOf(who);
+                var works = _lot.View.GetComponentsInChildren<RobberBody>().FirstOrDefault(b => b.name == "Burglar 1");
+                bool sits = Theirs().GetComponentsInChildren<RobberBody>().Any(b => b.gameObject.activeInHierarchy);
+                Assert.IsTrue(walks || works || sits, $"{name}: they're nowhere to be seen");
+                if ((walks ? 1 : 0) + (works ? 1 : 0) + (sits ? 1 : 0) > 1) both += Time.deltaTime;
+                climbed |= walks;
+                var body = walks ? walks : works;
+                if (!body) continue;
+                var spot = body.transform.position;
+                if (!float.IsInfinity(was.x) && Time.deltaTime < 0.1f) Assert.Less(Vector3.Distance(was, spot), 0.1f + 9 * Time.deltaTime, $"{name}: they jumped from {was} to {spot}");
+                was = spot;
+            }
+            Assert.Less(both, 0.15f, $"{name}: there were two of them");
+            if (name != "standing") Assert.IsTrue(climbed, $"{name}: they never climbed");
+        }
+        yield return Pass("standing", false, 1.2f);
+        Assert.IsTrue(police.ShowsBurglar(lot, who), "the break-in isn't drawing them");
+        yield return Pass("in", true, 2);
+        Assert.IsFalse(police.ShowsBurglar(lot, who), "they're standing in the middle of the van");
+        yield return Pass("out", false, 2);
+        Assert.IsTrue(police.ShowsBurglar(lot, who), "the break-in never took them back");
+    }
+
+    /// <summary>You're on a job, by the van, and the rest of your crew get in and out of it, parked and rolling, and then into the leader's once that's come back for you.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheCrewClimbsInAndOutOnAJob()
+    {
+        yield return OnTheStreet(l => l.House.Business == null);
+        var street = _game.Street;
+        // There's no server, so this is what it would have said.
+        var people = Passersby.Open(street, null);
+        typeof(Passersby).GetField("_wait", Hidden).SetValue(people, float.MaxValue);
+        typeof(Prototype).GetProperty("Passersby").SetValue(_game, people);
+        var hear = typeof(Passersby).GetMethod("Hear", Hidden, null, new[] { typeof(Passersby.Spot) }, null);
+        var ready = street.GetReady(_lot, _lot.House);
+        yield return Until(() => ready.IsCompleted, 30);
+        Assert.IsTrue(ready.IsCompleted && ready.Result && street.GoIn(_lot, _lot.House), "the house never went up");
+        Call(_game, "BeginRobbery", _lot, null, null, null);
+        yield return null;
+        var job = _game.BreakIn;
+        var view = _game.View;
+        var jobVan = Read<VanOnJob>(_game, "_jobVan");
+        Assert.IsNotNull(jobVan, "that's the old way of leaving");
+
+        const int amy = 1, bo = 2, leader = 5;
+        var from = job.House.Van;
+        float rolled = 0, rolls = 0; // it faces along -X
+        var stands = new System.Collections.Generic.Dictionary<int, System.Numerics.Vector3>();
+        var seats = new System.Collections.Generic.Dictionary<int, int> { [amy] = -1, [bo] = -1 };
+        System.Numerics.Vector3 Van() => from - System.Numerics.Vector3.UnitX * rolled;
+        System.Numerics.Vector3 By(float back, float side) => Van() + new System.Numerics.Vector3(back, 0, side);
+        (stands[amy], stands[bo]) = (By(4.4f, 0.8f), By(1.5f, 4));
+        foreach (int mate in seats.Keys)
+        {
+            job.Mates.Add(mate);
+            job.Wearing[mate] = mate == amy ? "female_burglar" : "male_burglar";
+        }
+        double clock = 100;
+        bool isBack = false; // the leader is, in the van
+        float next = Time.time;
+        var eyes = new GameObject("Watching").AddComponent<Camera>();
+        eyes.enabled = false;
+
+        void Tell()
+        {
+            foreach (int mate in new[] { amy, bo })
+            {
+                job.States[job.Id(EntityKind.Robber, mate)] = new EntityState { Position = seats[mate] >= 0 ? Van() : stands[mate], Yaw = 180 };
+                job.HearSeat(mate, seats[mate]);
+            }
+            job.HearVanAt(new JobVan(Van(), 270, rolls));
+            if (!isBack) return;
+            var world = street.transform.InverseTransformPoint(view.Frame.InWorld(Van()));
+            var now = new Passersby.Spot { key = leader, how = Passersby.Driving, outfit = "male_dad", van = "", time = clock, vanYaw = Mathf.Repeat(view.Frame.WorldYaw(270) - street.transform.eulerAngles.y, 360) };
+            (now.vanX, now.vanZ) = Road.From(world.x, world.z);
+            (now.x, now.z) = (now.vanX, now.vanZ);
+            hear.Invoke(people, new object[] { now });
+        }
+
+        IEnumerator Pass(string name, float seconds, int who)
+        {
+            var was = new System.Collections.Generic.Dictionary<int, (Vector3 world, Vector3 byVan)>();
+            float shoot = Time.time, fastest = 0;
+            int shot = 0, lost = 0, twice = 0, frames = 0;
+            bool walked = false;
+            string where = "";
+            Vector3? vanWas = null;
+            float jerk = 0;
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                clock += Time.deltaTime;
+                rolled += rolls * Time.deltaTime;
+                people.News.Hear();
+                if (Time.time >= next)
+                {
+                    next = Time.time + 0.1f;
+                    Tell();
+                }
+                yield return null;
+                Assert.AreSame(job, _game.BreakIn, $"{name}: the job's over");
+                var van = jobVan.Drawn;
+                Assert.IsTrue(van && van.gameObject.activeInHierarchy, $"{name}: there's no van");
+                if (vanWas is { } stood) jerk = Mathf.Max(jerk, Vector3.Distance(stood, van.position) - 2 * Time.deltaTime);
+                vanWas = van.position;
+                frames++;
+                foreach (int mate in new[] { amy, bo })
+                {
+                    var body = view.RivalBody(job.Id(EntityKind.Robber, mate));
+                    bool walks = body && body.gameObject.activeInHierarchy;
+                    string skin = Outfits.Worn(job.Wearing[mate]);
+                    int sits = van.GetComponentsInChildren<RobberBody>().Count(b => b.gameObject.activeInHierarchy && b.Skin == skin);
+                    if (!walks && sits == 0) lost++;
+                    if ((walks ? 1 : 0) + sits > 1) twice++;
+                    if (!walks) { was.Remove(mate); continue; }
+                    if (mate == who) walked |= seats[mate] >= 0;
+                    var spot = body.transform.position;
+                    if (was.TryGetValue(mate, out var before) && Time.deltaTime > 0)
+                    {
+                        // It takes them along, so it's by the van or by the ground, whichever they moved less by.
+                        float moved = Mathf.Min(Vector3.Distance(before.world, spot), Vector3.Distance(before.byVan, van.InverseTransformPoint(spot)));
+                        float speed = Mathf.Max(0, moved - 0.03f) / Time.deltaTime;
+                        if (speed > fastest) (fastest, where) = (speed, $"slot {mate}, from {before.world} to {spot} in {Time.deltaTime:0.000} s, {moved * 100:0} cm");
+                    }
+                    was[mate] = (spot, van.InverseTransformPoint(spot));
+                }
+                if (Time.time < shoot || shot >= 7) continue;
+                shoot += 0.2f;
+                eyes.transform.position = view.Frame.InWorld(By(5.5f, 5.5f)) + Vector3.up * 2.6f;
+                eyes.transform.LookAt(van.position + Vector3.up);
+                Shoot(eyes, $"crew-{name}-{shot++}");
+            }
+            Debug.Log($"crew: {name}, {fastest:0.0} m/s at the fastest ({where}), the van's worst step {jerk * 100:0.0} cm, {lost} lost and {twice} twice in {frames} frames");
+            if (name == "standing") yield break;
+            Assert.Less(jerk, 0.03f, $"{name}: the van moved in steps");
+            // Whoever's in the leader's van is put there by the street, which can be a frame behind.
+            Assert.LessOrEqual(lost, isBack ? 2 : 0, $"{name}: somebody was nowhere to be seen");
+            Assert.LessOrEqual(twice, isBack ? 2 : 0, $"{name}: there were two of somebody");
+            Assert.Less(fastest, 9, $"{name}: they jumped, {where}");
+            if (seats[who] >= 0) Assert.IsTrue(walked, $"{name}: they never climbed in");
+        }
+
+        yield return Pass("standing", 1.5f, amy);
+        seats[amy] = 2;
+        yield return Pass("in-the-back", 2.5f, amy);
+        (seats[amy], stands[amy]) = (-1, By(0, 1.6f));
+        yield return Pass("out-of-the-back", 3, amy);
+        seats[amy] = 0;
+        yield return Pass("at-the-wheel", 2.5f, amy);
+        (seats[amy], stands[amy]) = (-1, By(0, 1.6f));
+        yield return Pass("off-the-wheel", 2.5f, amy);
+        seats[amy] = 0;
+        yield return Pass("back-at-the-wheel", 2.5f, amy);
+        stands[bo] = By(3.8f, 0.6f);
+        yield return Pass("standing", 1.2f, bo);
+        (rolls, seats[bo]) = (0.9f, 3);
+        yield return Pass("in-while-it-rolls", 2, bo);
+        (seats[amy], stands[amy]) = (-1, By(0, 1.6f));
+        yield return Pass("out-while-it-rolls", 0.4f, amy);
+        rolls = 0;
+        yield return Pass("and-it-stops", 2, amy);
+
+        // The leader's back for them, in the van the street draws.
+        (seats[bo], stands[bo]) = (-1, By(0, 1.8f));
+        yield return Pass("bo-gets-out", 2.5f, bo);
+        typeof(Passersby).GetProperty("Mates").SetValue(people, new[] { new OnlineHouse.MateText { key = leader, leads = true, name = "Leader", how = Passersby.Driving, van = "" } });
+        isBack = true;
+        yield return Pass("standing", 1.5f, amy);
+        Assert.AreSame(people.CrewVan, jobVan.Drawn, "that isn't the leader's van");
+        stands[amy] = By(-0.8f, 1.8f);
+        yield return Pass("standing", 1.2f, amy);
+        seats[amy] = 1;
+        yield return Pass("in-with-the-leader", 2.5f, amy);
+        (seats[amy], stands[amy]) = (-1, By(0, 1.6f));
+        yield return Pass("out-from-the-leader", 2.5f, amy);
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator TheRopesOneMove()
     {

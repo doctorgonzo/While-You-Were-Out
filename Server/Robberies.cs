@@ -146,7 +146,7 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can, long who)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
         foreach (int lot in _leaving.Keys) WalkBack(lot);
@@ -161,7 +161,7 @@ public sealed partial class Robberies : BackgroundService
             int lot = one.Lot;
             EntityState[] cops;
             float time;
-            (EntityState, string, int)[] burglars;
+            (EntityState, string, int, long)[] burglars;
             bool beeping, quiet, otherWay;
             float sirens;
             int round, taken;
@@ -189,7 +189,7 @@ public sealed partial class Robberies : BackgroundService
                 // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
                 var outfits = _jobs.Values.Where(j => !j.Ended && j.Referee.Job == job).ToDictionary(j => j.Referee.Robber, j => j.Outfit);
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
-                    .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account))).ToArray();
+                    .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account), job.Robbers[r].Account)).ToArray();
             }
             if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay, taken, who);
         }

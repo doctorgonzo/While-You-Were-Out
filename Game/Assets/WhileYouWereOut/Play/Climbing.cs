@@ -29,8 +29,14 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether they're still on their way in, so there's nobody in the seat yet.</summary>
         static bool IsGettingIn(Person person) => person.Climb is { Out: false };
 
+        /// <summary>Whether somebody's in a van or a police car as they're shown here, or getting in or out of one.</summary>
+        public bool IsInOrAt(int key) => _people.TryGetValue(key, out var person) && person.Heard.Count > 0 && (person.Sat != null || person.Climb != null);
+
+        /// <summary>The same, but as of the last anybody heard, which is a moment sooner.</summary>
+        public bool HasSatDown(int key) => _people.TryGetValue(key, out var person) && person.Heard.Count > 0 && person.Heard[person.Heard.Count - 1].how is Driving or Riding;
+
         /// <summary>Starts one if they've just got in or out, and moves it on. True while there is one, with where they are in the world.</summary>
-        bool RunClimb(Person person, Spot now, bool visible, Vector3 standing, float dt, out Vector3 at, out float yaw, out bool ducks)
+        bool RunClimb(Person person, Spot now, bool visible, bool seen, Vector3 standing, float dt, out Vector3 at, out float yaw, out bool ducks)
         {
             (at, yaw, ducks) = (standing, 0, false);
             var seat = visible ? null : SeatOf(person, now);
@@ -48,11 +54,7 @@ namespace WhileYouWereOut.Play
                 (person.Climb, person.Sat) = (climb, null);
             }
             else if (seat is { } moved && person.Sat != null) person.Sat = moved;
-            else if (seat is { } into)
-            {
-                bool seen = person.Body.gameObject.activeSelf;
-                (person.Climb, person.Sat) = (seen ? Begin(into, person.Feet) : null, into);
-            }
+            else if (seat is { } into) (person.Climb, person.Sat) = (seen ? Begin(into, person.Feet) : null, into);
             else if (!visible && !IsOut(now)) (person.Climb, person.Sat) = (null, null);
 
             if (person.Climb is not { } on) return false;
@@ -81,13 +83,18 @@ namespace WhileYouWereOut.Play
         /// <summary>Keeps their head under the roof on the way through, and makes them as small as everybody is in the back of a police car. After they've been shown.</summary>
         static void KeepUnder(Person person)
         {
-            var body = person.Body.transform;
-            if (person.Climb is not { } on || !on.Car) return;
-            var local = on.Car.InverseTransformPoint(body.position);
+            if (person.Climb is { } on && on.Car) KeepUnder(person.Body, on.Car, on.IsPolice, on.Slid);
+        }
+
+        /// <summary>The same for anybody. Slid is whether they're past the door.</summary>
+        public static void KeepUnder(RobberBody them, Transform car, bool isPolice, bool slid)
+        {
+            var body = them.transform;
+            var local = car.InverseTransformPoint(body.position);
             float inside = Mathf.InverseLerp(1.35f, 1, Mathf.Abs(local.x)); // from the door to under the edge of the roof
-            if (on.IsPolice) body.localScale = Vector3.one * Mathf.Lerp(1, CopCar.Fits, inside); // showing them puts it back
-            if (!on.Slid) return;
-            float over = person.Body.Top - on.Car.TransformPoint(Vector3.up * (on.IsPolice ? CarRoof : VanRoof)).y;
+            if (isPolice) body.localScale = Vector3.one * Mathf.Lerp(1, CopCar.Fits, inside); // showing them puts it back
+            if (!slid) return;
+            float over = them.Top - car.TransformPoint(Vector3.up * (isPolice ? CarRoof : VanRoof)).y;
             if (over > 0) body.position += Vector3.down * over * Mathf.Clamp01(inside / 0.9f); // all the way down by the edge of the roof, and never at once
         }
 

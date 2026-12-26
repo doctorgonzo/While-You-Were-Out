@@ -2787,6 +2787,7 @@ namespace WhileYouWereOut.Play
             RunAlarm();
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
 
+            _jobVan?.Roll(Time.deltaTime);
             for (int id = 1; id < BreakIn.States.Length; id++)
                 if (BreakIn.Entities[id].Kind == EntityKind.Robber) ShowRival(id);
                 else if (id != BreakIn.OtherId && id != BreakIn.DogId) View.Show(id, BreakIn.States[id]);
@@ -2981,8 +2982,17 @@ namespace WhileYouWereOut.Play
             const int absent = (int)RobberFlags.Absent;
             const float longest = 0.5f; // any longer and they were standing still
             var now = BreakIn.States[id];
-            if (BreakIn.SeatOf(BreakIn.Entities[id].Index) >= 0) now.State |= absent; // they're drawn sitting in it
-            if (!_rivals.TryGetValue(id, out var r) || ((now.State | r.To.State) & absent) != 0 || (now.Position - r.Shown.Position).Length() > 2)
+            int mate = BreakIn.Entities[id].Index;
+            _rivals.TryGetValue(id, out var r);
+            if (_jobVan != null && _jobVan.Climbs(mate, r?.Shown, now, Time.deltaTime, out var climbing, out bool slid))
+            {
+                _rivals[id] = new Rival { From = climbing, To = climbing, Shown = climbing, Gap = r?.Gap ?? 0.15f };
+                View.ShowRival(id, climbing, Time.deltaTime);
+                if (View.RivalBody(id) is { } body && _jobVan.Drawn is { } van && van) Passersby.KeepUnder(body, van, false, slid);
+                return;
+            }
+            if (BreakIn.SeatOf(mate) >= 0) now.State |= absent; // they're drawn sitting in it
+            if (r == null || ((now.State | r.To.State) & absent) != 0 || (now.Position - r.Shown.Position).Length() > 2)
                 _rivals[id] = r = new Rival { From = now, To = now, Shown = now, Gap = r?.Gap ?? 0.15f };
             else if (now.Position != r.To.Position || now.Yaw != r.To.Yaw || now.Pitch != r.To.Pitch)
             {
