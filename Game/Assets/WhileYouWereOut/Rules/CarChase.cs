@@ -127,6 +127,9 @@ namespace WhileYouWereOut.Rules
             return car;
         }
 
+        /// <summary>Whether anybody they caught is waiting for a car. Nobody leaves them there on their own.</summary>
+        public Func<bool> Stays = () => false;
+
         /// <summary>The same as StreetChases has.</summary>
         public Func<Vector2, Vector2, bool> IsFenced = (_, _) => false;
 
@@ -487,7 +490,7 @@ namespace WhileYouWereOut.Rules
         void Leave(float dt, Func<Vector2, bool> isSolid, Func<Vector2, bool> isNear)
         {
             _over += dt;
-            bool stands = End != Ending.Lost && _over < StandsOver;
+            bool stands = End != Ending.Lost && (_over < StandsOver || Stays());
             foreach (var car in _cars.ToList())
             {
                 car.Blocks = false;

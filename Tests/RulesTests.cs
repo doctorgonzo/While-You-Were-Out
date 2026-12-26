@@ -348,7 +348,7 @@ public sealed class RulesTests
     // The police who come when they're called (#14)
 
     /// <summary>Somebody in a house with the police called on them, at night, doing what this says until it's over or a while's gone by.</summary>
-    static BreakIn Responded(Vector3 at, RobberFlags flags, float seconds = 120)
+    internal static BreakIn Responded(Vector3 at, RobberFlags flags, float seconds = 120)
     {
         var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
         job.HearAlarm(0, 3);

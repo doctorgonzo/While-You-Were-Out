@@ -117,6 +117,7 @@ namespace WhileYouWereOut.Rules
             if (Job.TimesCalmed != _toldCalm)
             {
                 _toldCalm = Job.TimesCalmed;
+                _toldSpots = UsualSpots;
                 (_toldCopsGone, _toldAnswer, _toldBeat, _toldLooseSleeps, _told) = (false, false, false, false, (-1, null));
                 reply.Append("calm\n");
             }

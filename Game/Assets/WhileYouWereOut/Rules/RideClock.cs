@@ -16,14 +16,18 @@ namespace WhileYouWereOut.Rules
 
         public RideClock(float so) => Now = _told = so;
 
-        public void Hear(float so) => _told = so;
+        /// <summary>How much of a second on its way goes by in a real one. It's less while something's holding it up. (RideAround)</summary>
+        float _rate = 1;
+
+        public void Hear(float so, float rate = 1) => (_told, _rate) = (so, rate);
 
         public void Run(float dt)
         {
-            _told += dt;
-            float out_ = _told - (Now + dt);
+            float on = _rate * dt;
+            _told += on;
+            float out_ = _told - (Now + on);
             if (Math.Abs(out_) > Jumps) Now = _told;
-            else Now += dt + (Math.Abs(out_) <= Near ? 0 : Math.Clamp(out_, -MakesUp * dt, MakesUp * dt));
+            else Now += Math.Max(0, on + (Math.Abs(out_) <= Near ? 0 : Math.Clamp(out_, -MakesUp * dt, MakesUp * dt))); // it's never seen backing up over that
         }
     }
 }

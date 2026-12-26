@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Play
             public RideClock Clock;
             public CopCabin Cabin;
             public Boarding Back; // whoever was driving, getting back in
-            public float BackFor;
+            public float BackFor, Side, Leans; // the last two are for getting around something (RideAround)
         }
 
         readonly Dictionary<int, Pursuer> _pursuers = new Dictionary<int, Pursuer>();
@@ -63,7 +63,7 @@ namespace WhileYouWereOut.Play
                     car.Now = now;
                     if (now.lot < 0) SetOff(car);
                 }
-                car.Clock?.Hear(now.so);
+                car.Clock?.Hear(now.so, now.rate);
                 (car.Now, car.Heard) = (now, _street.Passersby.News.Now);
             }
             _lostTrackOf.Clear();

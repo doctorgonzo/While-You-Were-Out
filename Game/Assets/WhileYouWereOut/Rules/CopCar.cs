@@ -112,6 +112,22 @@ namespace WhileYouWereOut.Rules
             return Math.Abs(x - Side) < 0.002f && Math.Abs(a.X - b.X) < 0.001f && Math.Abs(a.X - c.X) < 0.001f;
         }
 
+        /// <summary>
+        /// The model's front and back glass is one sheet each that can only be seen from outside, so from the seats there was none. This has it
+        /// there from both sides. The side windows are panes with an inside already.
+        /// </summary>
+        public static int[] BothSides(int[] glass, Func<int, Vector3> at)
+        {
+            var all = new List<int>(glass);
+            for (int i = 0; i + 2 < glass.Length; i += 3)
+            {
+                Vector3 a = at(glass[i]), b = at(glass[i + 1]), c = at(glass[i + 2]);
+                var out_ = Vector3.Cross(b - a, c - a);
+                if (Math.Abs(out_.Y) > 0.01f && Math.Abs(out_.Z) > 0.01f) all.AddRange(new[] { glass[i], glass[i + 2], glass[i + 1] }); // only those two slope
+            }
+            return all.ToArray();
+        }
+
         /// <summary>Who sits where, when these are the people in the back: the first seats first, however they were listed.</summary>
         public static int SeatOf(IEnumerable<int> keys, int key, bool withYou)
         {

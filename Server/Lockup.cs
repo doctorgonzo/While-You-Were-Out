@@ -74,7 +74,7 @@ public sealed partial class Lockup
         (_database, _accounts, _money, _walkers, _crews, _walls, _laundry) = (database, accounts, money, walkers, crews, walls, laundry);
         (_ridesOn, _walksOn) = (Town.IsOn(settings, "jailRide"), Town.IsOn(settings, "jailWalk"));
         walkers.WalksNear = WalksNear;
-        walkers.Rides = RidesNow;
+        (walkers.Rides, walkers.DriveRides, walkers.IsKept) = (RidesNow, DriveRides, IsKept);
         walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, IsWaiting: false, Ride: { } ride } ? ride.Id : SeenRiding(account)?.id ?? 0;
         walkers.SeenRiding = SeenRiding;
         database.Run("""
@@ -151,7 +151,7 @@ public sealed partial class Lockup
     void PutInCar(long account, Prisoner p)
     {
         if (p.IsWaiting) p.Stands = _walkers.WaitsAt(account) ?? (p.Ride!.Caught, 0);
-        else if (p is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
+        else if (p is { IsRiding: true, Ride: { } ride } && ride.Where is var car) _walkers.PutInCar(account, car.at, car.yaw);
     }
 
     void Save(long account, Prisoner p)

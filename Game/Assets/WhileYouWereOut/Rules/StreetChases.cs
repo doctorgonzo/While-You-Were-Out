@@ -47,6 +47,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whether there's a fence between two spots near each other that they'd have to go around. Filled in by whoever has the houses.</summary>
         public Func<Vector2, Vector2, bool> IsFenced = (_, _) => false;
 
+        /// <summary>Whether whoever they caught is waiting for a car. They stay with them till it's there. Filled in by whoever has the jail.</summary>
+        public Func<long, bool> IsKept = _ => false;
+
         /// <summary>How high up somebody's feet are. Filled in by whoever has the people.</summary>
         public Func<long, float> HeightOf = _ => 0;
 
@@ -173,7 +176,7 @@ namespace WhileYouWereOut.Rules
                 if (chase.Caught)
                 {
                     chase.Speed = 0;
-                    if ((chase.Standing += dt) > StandsOver) (chase.Caught, chase.GoingBack) = (false, true);
+                    if ((chase.Standing += dt) > StandsOver && !IsKept(chase.After)) (chase.Caught, chase.GoingBack) = (false, true);
                     continue;
                 }
                 if (chase.GoingBack)

@@ -18,7 +18,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whether two vans are in the same place, or closer together than this.</summary>
         public static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float gap = 0) => Overlap(a, yawA, b, yawB, HalfWide, HalfLong, gap);
 
-        internal static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float halfWide, float halfLong, float gap)
+        internal static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float halfWide, float halfLong, float gap) => Overlap(a, yawA, b, yawB, HalfWide, HalfLong, halfWide, halfLong, gap);
+
+        /// <summary>The same for any two things, each with its own size.</summary>
+        internal static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float wideA, float longA, float halfWide, float halfLong, float gap)
         {
             var apart = b - a;
             if (apart.LengthSquared() > 49) return false;
@@ -26,7 +29,7 @@ namespace WhileYouWereOut.Rules
             var (aheadB, sideB) = Ways(yawB);
             foreach (var way in new[] { aheadA, sideA, aheadB, sideB })
             {
-                float reach = HalfLong * Math.Abs(Vector2.Dot(aheadA, way)) + HalfWide * Math.Abs(Vector2.Dot(sideA, way)) +
+                float reach = longA * Math.Abs(Vector2.Dot(aheadA, way)) + wideA * Math.Abs(Vector2.Dot(sideA, way)) +
                     halfLong * Math.Abs(Vector2.Dot(aheadB, way)) + halfWide * Math.Abs(Vector2.Dot(sideB, way));
                 if (Math.Abs(Vector2.Dot(apart, way)) >= reach + gap) return false;
             }

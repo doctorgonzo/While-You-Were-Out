@@ -116,6 +116,8 @@ public sealed class RecaughtTests
             {
                 waited = true;
                 Assert.That(rode, Is.False);
+                // Whoever caught them is still standing there.
+                Assert.That(here.GetProperty("cops").EnumerateArray().Any(c => c.GetProperty("caught").GetBoolean() && Vector2.Distance(new(c.GetProperty("x").GetSingle(), c.GetProperty("z").GetSingle()), Far) < 4), "left there alone");
             }
             else rode = true;
             IsOwed(here);

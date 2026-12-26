@@ -28,7 +28,7 @@ namespace WhileYouWereOut.Rules
         /// Where their car is with this far to go, measured the way the house on that lot is, and the way it's facing. It keeps to the road, bends
         /// and all, and pulls in behind the van at the end. Coming the other way, it cuts across in front of the van. Lot -1 is a street that's never been said.
         /// </summary>
-        /// <param name="behind">How far behind the first car this one stops, along the road.</param>
+        /// <param name="behind">How far behind the usual spot it stops, along the road from the van, whichever way it came. (BreakIn.SpotOf)</param>
         public static Vector3 Coming(int lot, Vector3 van, float left, bool otherWay, out float yaw, float behind = 0)
         {
             var spot = van + new Vector3(StopsShort, 0, 0);
@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Rules
             var stop = Road.OutOfLot(lot, spot.X, spot.Z);
             var (along, side) = Road.From(stop.X, stop.Y);
             int from = lot % 2 == 0 != otherWay ? 1 : -1; // which way along the street they're coming from. They drive on the right
-            along += from * behind;
+            along += (lot % 2 == 0 ? 1 : -1) * behind;
             float pulls = otherWay ? 7 : 12, k = Math.Clamp(1 - left / pulls, 0, 1);
             var map = Road.At(along + from * left, from + (side - from) * k * k * k * (k * (6 * k - 15) + 10));
             var at = Road.InLot(lot, map.X, map.Y);
@@ -67,7 +67,7 @@ namespace WhileYouWereOut.Rules
             var stop = Road.OutOfLot(lot, spot.X, spot.Z);
             var (along, side) = Road.From(stop.X, stop.Y);
             int from = lot % 2 == 0 != otherWay ? 1 : -1;
-            along += from * (behind - gone);
+            along += (lot % 2 == 0 ? 1 : -1) * behind - from * gone;
             float pulls = otherWay ? 10 : 7, k = Math.Clamp(went / pulls, 0, 1);
             var map = Road.At(along, side + (from - side) * k * k * k * (k * (6 * k - 15) + 10));
             var at = Road.InLot(lot, map.X, map.Y);

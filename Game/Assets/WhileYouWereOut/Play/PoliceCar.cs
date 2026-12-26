@@ -25,10 +25,15 @@ namespace WhileYouWereOut.Play
         readonly float[] _stride = new float[BreakIn.MostCalled];
         Transform _second; // when more than two of them come
         float _secondLeft = BreakIn.SecondCarBehind;
+        Vector3 _spots; // where each of them stops, which the server can change its mind about on the way (BreakIn.SpotOf)
+
+        /// <summary>Meters a second further up or back the street, when somebody's parked where they were going to stop.</summary>
+        public const float MovesUp = 9;
+
         bool _cuffed, _quiet;
         Transform _wagon; // comes for whoever got cuffed (docs/plan-unused-models.md)
         float _wagonLeft = WagonTakes;
-        const float WagonTakes = 8, WagonBehind = 7;
+        const float WagonTakes = 8;
 
         /// <summary>
         /// The same car, still on its way once you've driven off: parent is the robbed house as the street has it now. It comes into
@@ -63,6 +68,7 @@ namespace WhileYouWereOut.Play
             car._siren = Sounds.Loop("siren", car.transform, Vector3.up * 1.5f);
             car._loud = car._siren.volume;
             car._quiet = job.QuietPolice;
+            car._spots = new Vector3(job.SpotOf(0), job.SpotOf(1), job.SpotOf(2));
             (car._siren.minDistance, car._siren.maxDistance, car._siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
             car.Update();
             car._siren.Play();
@@ -93,7 +99,7 @@ namespace WhileYouWereOut.Play
                 if (left <= 0 && (_parked += Time.deltaTime) > StaysFor)
                 {
                     var lot = _street.Lots[_job.OnLot];
-                    PoliceLeaving.Go(gone ? null : transform, _second, _street, lot, _job.House.Van, _job.Answering?.OtherWay == true);
+                    PoliceLeaving.Go(gone ? null : transform, _second, _street, lot, _job.House.Van, _job.Answering?.OtherWay == true, _spots.x, _spots.y);
                     _second = null; // it isn't this one's any more
                     enabled = false;
                     Destroy(_siren.gameObject);
@@ -103,7 +109,8 @@ namespace WhileYouWereOut.Play
                 }
             }
             else if (gone != _hidden) Hide(gone);
-            Drive(transform, _street, _job.OnLot, _job.House.Van, left, 0, _job.Answering?.OtherWay == true);
+            _spots = Vector3.MoveTowards(_spots, new Vector3(_job.SpotOf(0), _job.SpotOf(1), _job.SpotOf(2)), MovesUp * Time.deltaTime);
+            Drive(transform, _street, _job.OnLot, _job.House.Van, left, _spots.x, _job.Answering?.OtherWay == true);
             if (!_onStreet) ShowOfficers();
             if ((taken & 2) != 0)
             {
@@ -113,7 +120,7 @@ namespace WhileYouWereOut.Play
             else if (_second || _job.CopsSent > BreakIn.Responders)
             {
                 _secondLeft = Mathf.Max(0, _secondLeft - Time.deltaTime);
-                SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft, _quiet);
+                SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft, _quiet, _spots.y);
             }
             bool seen = (!_onStreet || left < _drives) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
             if (_quiet) _siren.volume = 0;
@@ -157,7 +164,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The other two's car, pulling up behind the first. On a quiet call its lights only come on once it's there, like the first one's.</summary>
-        public static void SecondCar(ref Transform car, Transform parent, Neighborhood street, int lot, System.Numerics.Vector3 van, float left, bool quiet)
+        public static void SecondCar(ref Transform car, Transform parent, Neighborhood street, int lot, System.Numerics.Vector3 van, float left, bool quiet, float spot)
         {
             if (!car)
             {
@@ -171,7 +178,7 @@ namespace WhileYouWereOut.Play
                 Headlights.WhenDark(car, "police_car");
             }
             car.GetComponentInChildren<FlashingLights>().On = !quiet || left <= 0;
-            Drive(car, street, lot, van, left, BreakIn.SecondCar);
+            Drive(car, street, lot, van, left, spot);
         }
 
         /// <summary>Once somebody's in cuffs, the wagon pulls up behind the car to take them away.</summary>
@@ -188,7 +195,7 @@ namespace WhileYouWereOut.Play
                 Headlights.WhenDark(_wagon, "police_wagon");
             }
             _wagonLeft = Mathf.Max(0, _wagonLeft - Time.deltaTime);
-            Drive(_wagon, _street, _job.OnLot, _job.House.Van, _wagonLeft, WagonBehind + (_second ? BreakIn.SecondCar : 0));
+            Drive(_wagon, _street, _job.OnLot, _job.House.Van, _wagonLeft, _spots.z);
         }
 
 

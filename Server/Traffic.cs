@@ -154,7 +154,7 @@ public sealed class Traffic
                 // The police at a break-in, and on the way to one.
                 float turn = yaw * MathF.PI / 180;
                 others.Add(new InTheRoad { At = at, Yaw = yaw, Going = comes ? new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * Police.Speed : Vector2.Zero, HalfWide = 1, HalfLong = 2.5f, Siren = siren });
-                things.Add(new Commotion { Id = -1 - lot, At = at });
+                if (!things.Any(t => t.Id == -1 - lot)) things.Add(new Commotion { Id = -1 - lot, At = at });
             }
 
             // The jail's laundry truck, which stops for nobody.
@@ -227,6 +227,8 @@ public sealed class Traffic
             }
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
+            // Everybody's pulled over for these, and they still have to get by.
+            _walkers.DriveRides([.. others, .. _motoring.Cars.Where(c => c.Shown).Select(c => c.Box)], [.. people.Select(p => p.Item1)]);
             _drove = now.Ticks;
             foreach (var car in _motoring.Cars)
                 if (car.Kind == TripKind.Patrol) _patrolling[car.Id] = (car.Late, car.Where, car.Facing, car.Shown);

@@ -15,6 +15,7 @@ namespace WhileYouWereOut.Play
         {
             public Transform Car, Second;
             public float SecondLeft = BreakIn.SecondCarBehind;
+            public Vector2 Spots = new(0, BreakIn.SecondCar), SpotsTo = new(0, BreakIn.SecondCar); // where they're shown stopping, and where that is (BreakIn.SpotOf)
             public FlashingLights Lights;
             public readonly List<RobberBody> Cops = new();
             public readonly List<RobberBody> Burglars = new();
@@ -101,6 +102,8 @@ namespace WhileYouWereOut.Play
                 float sirens = !needed && scene.Sirens > 0 ? scene.Sirens : at.sirens;
                 (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, sirens, at.cops.Length > (at.round != 0 ? 1 : 0)); // one off their round didn't come in this car
                 (scene.Quiet, scene.OtherWay, scene.Number) = (at.quiet || !needed, at.otherWay, at.lot);
+                if (at.spots is { Length: 2 } spots) scene.SpotsTo = new Vector2(spots[0], spots[1]);
+                if (scene.Sirens < 0 && !scene.Parked) scene.Spots = scene.SpotsTo; // nobody's there to see it
                 if (IsDone(scene)) SendOff(scene);
                 HideTaken(scene);
                 var burglars = at.burglars ?? System.Array.Empty<OnlineHouse.BurglarText>();
@@ -128,7 +131,7 @@ namespace WhileYouWereOut.Play
                 ShowBurglars(scene);
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
-                if (more && !scene.Second && (at.taken & 2) == 0) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind, scene.Quiet);
+                if (more && !scene.Second && (at.taken & 2) == 0) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind, scene.Quiet, scene.Spots.y);
                 foreach (var cop in scene.Cops) cop.gameObject.SetActive(false);
                 for (int n = 0; n < at.cops.Length; n++)
                 {
@@ -201,7 +204,7 @@ namespace WhileYouWereOut.Play
             Destroy(scene.Siren.gameObject);
             bool left = (Taken(scene.Number) & 1) != 0;
             if (left) Destroy(scene.Car.gameObject); // that's the one with somebody in the back
-            PoliceLeaving.Go(left ? null : scene.Car, scene.Second, _street, scene.Lot, scene.Lot.House.Van, scene.OtherWay);
+            PoliceLeaving.Go(left ? null : scene.Car, scene.Second, _street, scene.Lot, scene.Lot.House.Van, scene.OtherWay, scene.Spots.x, scene.Spots.y);
             (scene.Car, scene.Second, scene.SecondLeft, scene.HasCar, scene.Sirens) = (null, null, BreakIn.SecondCarBehind, false, -1);
             AddCar(scene);
             scene.Car.gameObject.SetActive(false);
@@ -242,11 +245,12 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Place(Scene scene, float left) => PoliceCar.Drive(scene.Car, _street, scene.Number, scene.Lot.House.Van, left, 0, scene.OtherWay);
+        void Place(Scene scene, float left) => PoliceCar.Drive(scene.Car, _street, scene.Number, scene.Lot.House.Van, left, scene.Spots.x, scene.OtherWay);
 
         /// <summary>The car coming down the street, with its siren on if it was an alarm, and the panel beeping inside, as their own game would have them.</summary>
         void Run(Scene scene)
         {
+            scene.Spots = Vector2.MoveTowards(scene.Spots, scene.SpotsTo, PoliceCar.MovesUp * Time.deltaTime);
             if (scene.Sirens >= 0)
             {
                 scene.Sirens = Mathf.Max(0, scene.Sirens - Time.deltaTime);
@@ -263,7 +267,7 @@ namespace WhileYouWereOut.Play
             {
                 scene.Second.gameObject.SetActive(scene.HasCar);
                 scene.SecondLeft = Mathf.Max(0, scene.SecondLeft - Time.deltaTime);
-                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft, scene.Quiet);
+                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft, scene.Quiet, scene.Spots.y);
             }
             if (scene.Beeping && Time.time >= scene.NextBeep && scene.Lot.View)
             {

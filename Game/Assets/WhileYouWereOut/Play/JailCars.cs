@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// The police cars taking people to the jail. Where one goes is settled before it sets off, so every game works that out for itself, and
-    /// only has to be told where it began and how long ago. Everybody sees the same drive, and it's smooth from the back seat. (JailRide)
+    /// only has to be told where it began, how far along it is, and how far it's had to move over. Everybody sees the same drive, and it's smooth from the back seat. (JailRide)
     /// </summary>
     public sealed partial class StreetLife
     {
@@ -25,7 +25,8 @@ namespace WhileYouWereOut.Play
             car.Ride = new JailRide(new System.Numerics.Vector2(car.Now.fromX, car.Now.fromZ), car.Now.isParked ? car.Now.facing : (float?)null, car.Now.comes);
             // The one that was parked there is this one now, from the same frame on.
             if (car.Now.parkedAt >= 0 && car.Now.isParked) SharedPolice.For(_street).TakeCar(car.Now.parkedAt, car.Now.isSecond);
-            var (at, yaw, _) = car.Ride.At(car.Now.so);
+            (car.Side, car.Leans) = (car.Now.side, car.Now.leans);
+            var (at, yaw, _) = RideAround.Beside(car.Ride.At(car.Now.so), car.Side, car.Leans);
             (car.At, car.Yaw) = (At(at.X, at.Y), yaw);
             car.Car.Root.SetLocalPositionAndRotation(car.At, Quaternion.Euler(0, yaw, 0));
             car.Clock = new RideClock(car.Now.so);
@@ -67,9 +68,12 @@ namespace WhileYouWereOut.Play
         void DriveToJail(int id, Pursuer car, bool dark, float dt)
         {
             car.Clock.Run(dt);
+            float eases = 1 - Mathf.Exp(-9 * dt);
+            (car.Side, car.Leans) = (Mathf.Lerp(car.Side, car.Now.side, eases), Mathf.Lerp(car.Leans, car.Now.leans, eases));
             bool on = car.Now.after != 0, mine = id == RidingIn;
             // It never drives off again with you in it, however long the server takes to say you're there.
-            var (at, yaw, speed) = car.Ride.At(mine ? Mathf.Min(car.Clock.Now, car.Ride.Takes) : car.Clock.Now);
+            var (at, yaw, speed) = RideAround.Beside(car.Ride.At(mine ? Mathf.Min(car.Clock.Now, car.Ride.Takes) : car.Clock.Now), car.Side, car.Leans);
+            speed *= car.Now.rate;
             (car.At, car.Yaw) = (At(at.X, at.Y), yaw);
             var parts = car.Car;
             parts.Root.SetLocalPositionAndRotation(car.At, Quaternion.Euler(0, yaw, 0));

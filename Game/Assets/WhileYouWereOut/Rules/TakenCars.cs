@@ -20,7 +20,7 @@ namespace WhileYouWereOut.Rules
                 if (!PoliceHere || PoliceGaveUp || Proving) return null;
                 bool second = CopsSent > Responders && Time >= _copJoined[Responders] && (CarsTaken & 2) == 0;
                 if (!second && (CarsTaken & 1) != 0) return null;
-                var at = Police.Coming(OnLot, House.Van, 0, !second && Answering?.OtherWay == true, out float yaw, second ? SecondCar : 0);
+                var at = Police.Coming(OnLot, House.Van, 0, !second && Answering?.OtherWay == true, out float yaw, _spots[second ? 1 : 0]);
                 return (at, yaw, second);
             }
         }
@@ -44,6 +44,41 @@ namespace WhileYouWereOut.Rules
             return any;
         }
 
+        /// <summary>Whether whoever has that account is in cuffs with no car there for them yet. The server fills it in, and it's asked with the house held.</summary>
+        public Func<long, bool> IsKept = _ => false;
+
+        readonly (long who, Vector3 at, float when)?[] _cuffed = new (long, Vector3, float)?[MostCops];
+        const float AtLeast = 3; // seconds they stay, since the car isn't sent for till a moment after
+
+        long? _dogHas; // whoever a police dog caught
+
+        /// <summary>Any of them's still standing over somebody.</summary>
+        bool AnyKept
+        {
+            get
+            {
+                foreach (var one in _cuffed)
+                    if (one is { } them && IsKept(them.who)) return true;
+                return _dogHas is { } held && IsKept(held);
+            }
+        }
+
+        /// <summary>Whoever cuffed somebody stays with them till the car's there. Only then does anybody go anywhere.</summary>
+        bool StaysWith(int cop, ref EntityState them, float dt)
+        {
+            if (_cuffed[cop] is not { } caught) return false;
+            if (Time - caught.when > AtLeast && !IsKept(caught.who))
+            {
+                _cuffed[cop] = null;
+                return false;
+            }
+            var way = Flat(caught.at - them.Position);
+            if (way.Length() > 0.1f) DogLegs.Face(ref them, HouseLayout.YawOf(caught.at - them.Position), dt);
+            _copWay[cop] = Vector2.Zero;
+            them.State = (int)CopMode.Standing;
+            return true;
+        }
+
         const float OffDownTheRoad = 60; // meters
         readonly bool[] _onFoot = new bool[MostCops];
 
@@ -62,7 +97,7 @@ namespace WhileYouWereOut.Rules
         bool WalksOff(int cop, ref EntityState them, float dt)
         {
             if (cop == Beat || HasCarFor(cop)) return _onFoot[cop] = false;
-            var from = CarOf(cop) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, 0, 1.3f);
+            var from = OutOf(cop);
             if (!_onFoot[cop] && Flat(them.Position - from).Length() > 0.8f) return false;
             _onFoot[cop] = true;
             Vector3 to;

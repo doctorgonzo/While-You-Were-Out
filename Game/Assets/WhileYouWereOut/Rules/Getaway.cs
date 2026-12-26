@@ -26,12 +26,12 @@ namespace WhileYouWereOut.Rules
             if (Empty && PoliceHere && !PoliceGaveUp)
             {
                 var up = Enumerable.Range(0, Math.Min(2, CopsSent)).Where(c => CopThinks[c] is not (CopMind.Gone or CopMind.Down)).ToList();
-                float wait = up.Count == 0 ? LatestBack : up.Min(c => Back(c, _car));
-                if ((CarsTaken & 1) == 0) return (Police.Coming(OnLot, House.Van, 0, Answering?.OtherWay == true, out float yaw), yaw, wait, 0);
+                float wait = up.Count == 0 ? LatestBack : up.Min(c => Back(c, CarAt(0)));
+                if ((CarsTaken & 1) == 0) return (Police.Coming(OnLot, House.Van, 0, Answering?.OtherWay == true, out float yaw, _spots[0]), yaw, wait, 0);
                 if (CarLeft is { } car) return (car.at, car.yaw, wait, 0); // or they've both gone to the jail, and it's up to the radio
             }
             if (BeatOut && ChasedBy is { } by && by.Kind != PatrolKind.OnFoot) return (_beatFrom, YawFromStreet(by.Heading), Back(Beat, _beatFrom), by.Id);
-            if (Empty && CarIsComing) return (Police.Coming(OnLot, House.Van, (PoliceAt - Time) * Police.Speed, Answering?.OtherWay == true, out float facing), facing, 0, 0);
+            if (Empty && CarIsComing) return (Police.Coming(OnLot, House.Van, (PoliceAt - Time) * Police.Speed, Answering?.OtherWay == true, out float facing, _spots[0]), facing, 0, 0);
             return null;
         }
 

@@ -93,6 +93,7 @@ namespace WhileYouWereOut.Play
             open.SetNormals(normals);
             open.SetUVs(0, uv);
             open.SetTriangles(sides, 0);
+            if (open.subMeshCount > 1) open.SetTriangles(CopCar.BothSides(mesh.GetTriangles(1), i => on[i]), 1);
             open.RecalculateBounds();
             return open;
 

@@ -216,6 +216,7 @@ namespace WhileYouWereOut.Rules
         {
             if (_moreAt < 0 || Time < _moreAt || PoliceGaveUp) return;
             _moreAt = -1;
+            PickSpots(now: true);
             int had = CopsSent;
             for (int i = had; i < Math.Min(MostCalled, had + 2); i++) PullUp(i);
             if (CopsSent > had) Write("More police got here");

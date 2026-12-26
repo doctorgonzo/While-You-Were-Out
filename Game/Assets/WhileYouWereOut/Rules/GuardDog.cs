@@ -552,6 +552,7 @@ namespace WhileYouWereOut.Rules
         void RunLooseDog(float dt)
         {
             if (LetGoBy == null || LooseDogSleeps || Me.Customer) return;
+            if (_dogHas is { } held && IsKept(held)) return; // it stays by them, too
             var me = States[Me.Id].Position;
             if (_ateAt >= 0 && _busyFor > 0 && Time > _ateAt + EatsFor + _busyFor)
             {
@@ -578,6 +579,7 @@ namespace WhileYouWereOut.Rules
             if (!close || PoliceTake == null) return;
             CaughtBy = LetGoBy;
             (Outcome, CauseOfDeath) = (Outcome.Busted, CaughtByDog);
+            _dogHas = Me.Account;
             Write("The police dog caught somebody");
         }
 

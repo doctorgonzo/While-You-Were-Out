@@ -179,7 +179,13 @@ public sealed partial class Walls
         {
             bool comes = p.sirens > 0;
             if (!comes && p.cops.Length <= (p.round != 0 ? 1 : 0)) continue;
-            var at = WhileYouWereOut.Rules.Police.Coming(p.lot, new HouseLayout().Van, comes ? p.sirens * WhileYouWereOut.Rules.Police.Speed : 0, p.otherWay, out float yaw);
+            if (!comes && (p.taken & 2) == 0 && p.who.Any(w => w is >= BreakIn.Responders and < BreakIn.Beat))
+            {
+                var second = WhileYouWereOut.Rules.Police.Coming(p.lot, new HouseLayout().Van, 0, false, out float turned, p.spots[1]);
+                cars.Add((p.lot, Road.OutOfLot(p.lot, second.X, second.Z), (turned + Road.Lot(p.lot).yaw) % 360, false, false));
+            }
+            if ((p.taken & 1) != 0) continue; // it's on its way to the jail
+            var at = WhileYouWereOut.Rules.Police.Coming(p.lot, new HouseLayout().Van, comes ? p.sirens * WhileYouWereOut.Rules.Police.Speed : 0, p.otherWay, out float yaw, p.spots[0]);
             cars.Add((p.lot, Road.OutOfLot(p.lot, at.X, at.Z), (yaw + Road.Lot(p.lot).yaw) % 360, comes, comes && !p.quiet));
         }
         return cars;
@@ -547,6 +553,7 @@ public sealed partial class Walls
                 _chases.Send(free, who);
             }
             _chases.IsFenced = IsFenced;
+            _chases.IsKept = _walkers.IsKept;
             _chases.HeightOf = account => account == Blast ? 0 : _walkers.HeightOf(account);
             _chases.Run(utc, Patrols.IsDark(Town.Hour), officers, painting,
                 account => account == Blast ? (utc - _blown).TotalSeconds < Breakout.LooksIntoIt ? Breakout.Hole : null : _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
