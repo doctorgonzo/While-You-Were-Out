@@ -146,6 +146,42 @@ namespace WhileYouWereOut.Rules
             return broken;
         }
 
+        /// <summary>Which broken thing the owner's looking at, by its key, or null. A safe's lock is broken, but it's the safe they look at.</summary>
+        public static string LookedAt(BreakIn job, IReadOnlyDictionary<int, string> broken, int entity)
+        {
+            if (entity <= 0) return null;
+            if (broken.TryGetValue(entity, out string key)) return key;
+            var info = job.Entities[entity];
+            return info.Kind == EntityKind.Loot && job.House.Loot[info.Index].IsSafe && broken.TryGetValue(job.Id(EntityKind.SafeDoor, info.Index), out key) ? key : null;
+        }
+
+        /// <summary>
+        /// Where to look to fix something that leaves only a gap once it's broken: an empty doorway, or the hole in a wall. Null for
+        /// anything there's still enough of to look at.
+        /// </summary>
+        public static (System.Numerics.Vector3 center, System.Numerics.Vector3 size, float yaw)? GapOf(BreakIn job, int entity)
+        {
+            const float wide = 0.7f, tall = 2.1f, thick = 0.26f; // a doorway, a bit thicker than the wall
+            var info = job.Entities[entity];
+            switch (info.Kind)
+            {
+                case EntityKind.Door:
+                case EntityKind.Wall:
+                    var edge = info.Kind == EntityKind.Door ? job.Doors[info.Index] : job.Walls[info.Index];
+                    return (edge.Center + Up(tall / 2), new System.Numerics.Vector3(wide, tall, thick), edge.AlongX ? 0 : 90);
+                case EntityKind.Trapdoor:
+                    return (job.House.Trapdoors[info.Index].Center, new System.Numerics.Vector3(0.96f, 0.06f, 0.96f), 0);
+                case EntityKind.Hanging:
+                    var hung = job.House.Hangings[info.Index];
+                    return hung.Kind == HangingKind.Piano ? (hung.Tile.Center + Up(Hanging.Wreck.Y / 2), Hanging.Wreck, hung.Yaw)
+                        : (hung.Tile.Center + Up(Hanging.Ceiling - Hanging.Rope), new System.Numerics.Vector3(0.6f, 0.4f, 0.3f), hung.Yaw);
+                default:
+                    return null;
+            }
+        }
+
+        static System.Numerics.Vector3 Up(float y) => System.Numerics.Vector3.UnitY * y;
+
         /// <summary>What's different now from how the job started.</summary>
         public static Dictionary<string, EntityState> Take(BreakIn job, EntityState[] start)
         {

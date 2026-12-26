@@ -317,6 +317,44 @@ public class ScenesTests
     }
 
     [Test]
+    public void EverythingThatBreaksCanBeLookedAtToFixIt()
+    {
+        // A smashed door, a sawn wall, an open trapdoor, and a fallen piano left nothing to look at, and looking at a safe didn't count as looking at its lock.
+        var stillThere = new[] { EntityKind.Window, EntityKind.Camera, EntityKind.PhoneLine, EntityKind.AlarmWire };
+        var seen = new HashSet<EntityKind>();
+        for (int lot = 0; lot < 60; lot++)
+        {
+            var layout = StandIns.For(lot);
+            var tile = layout.Rooms.First();
+            layout.Trapdoors.Add(tile);
+            layout.Hangings.Add(new Hanging(HangingKind.Piano, tile, 90));
+            layout.Hangings.Add(new Hanging(HangingKind.Cans, tile, 0));
+            var home = new BreakIn(layout);
+            foreach (var (kind, index, id) in home.Everything())
+            {
+                string key = Leftovers.KeyOf(kind, home.States[id]);
+                if (!Leftovers.IsDamage(key, new EntityState { State = DoorState.Smashed })) continue;
+                seen.Add(kind);
+                var broken = new Dictionary<int, string> { [id] = key };
+                if (kind == EntityKind.SafeDoor)
+                {
+                    Assert.That(Leftovers.LookedAt(home, broken, home.Id(EntityKind.Loot, index)), Is.EqualTo(key), "looking at a safe is looking at its lock");
+                    continue;
+                }
+                Assert.That(Leftovers.LookedAt(home, broken, id), Is.EqualTo(key));
+                if (stillThere.Contains(kind)) continue;
+                Assert.That(Leftovers.GapOf(home, id), Is.Not.Null, $"a {kind} that's gone has to leave somewhere to look");
+                var (center, size, _) = Leftovers.GapOf(home, id)!.Value;
+                var from = home.States[id].Position - center;
+                Assert.That(new System.Numerics.Vector2(from.X, from.Z).Length(), Is.LessThan(0.01f), $"where the {kind} was");
+                Assert.That(center.Y + size.Y / 2, Is.GreaterThan(home.States[id].Position.Y - 3).And.LessThan(home.States[id].Position.Y + 3));
+            }
+        }
+        Assert.That(seen, Is.SupersetOf(new[] { EntityKind.Door, EntityKind.Wall, EntityKind.SafeDoor, EntityKind.Trapdoor, EntityKind.Hanging }), "all of them came up");
+        Assert.That(Leftovers.LookedAt(new BreakIn(StandIns.For(0)), new Dictionary<int, string>(), -1), Is.Null, "the van, say");
+    }
+
+    [Test]
     public void FixingSaysToHoldTheKey()
     {
         Assert.That(Leftovers.HoldPrompt(EntityKind.Window), Is.EqualTo("Hold to fix the window, $20"));

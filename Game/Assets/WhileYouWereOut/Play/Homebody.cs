@@ -162,8 +162,33 @@ namespace WhileYouWereOut.Play
             {
                 _shown = _home.Damage;
                 _broken = Leftovers.Show(_job, _built, _shown);
+                MarkGaps();
             }
             if (_home != null && _piles != _home.Piles) _job.HearPiles(_piles = _home.Piles, moved: true);
+        }
+
+        readonly List<GameObject> _gaps = new List<GameObject>();
+
+        /// <summary>
+        /// A door that's gone leaves nothing to look at, so there was no way to fix one. These can be looked at and walked through, and
+        /// they're only there for the owner, so a burglar's never offered an empty doorway.
+        /// </summary>
+        void MarkGaps()
+        {
+            foreach (var old in _gaps) if (old) Destroy(old);
+            _gaps.Clear();
+            if (_job.Visiting) return;
+            foreach (int id in _broken.Keys)
+            {
+                if (!(Leftovers.GapOf(_job, id) is var (center, size, yaw))) continue;
+                var gap = new GameObject("Gap") { layer = Layers.Touchable };
+                gap.transform.SetParent(_street.Mine.View.transform, false);
+                gap.transform.SetLocalPositionAndRotation(center.ToUnity(), Quaternion.Euler(0, yaw, 0));
+                var box = gap.AddComponent<BoxCollider>();
+                (box.isTrigger, box.size) = (true, size.ToUnity());
+                gap.AddComponent<Usable>().Entity = id;
+                _gaps.Add(gap);
+            }
         }
 
         string _piles = "";
@@ -213,7 +238,7 @@ namespace WhileYouWereOut.Play
                     : new Offered { Prompt = "Go through your tapes", Use = () => WantsShelf = true };
             if (target.Entity == Usable.Tools) return OfferTools(target.Pile);
             if (target.Entity <= 0) return default;
-            if (!_job.Visiting && _broken.TryGetValue(target.Entity, out string key)) return OfferRepair(target.Entity, key);
+            if (!_job.Visiting && Leftovers.LookedAt(_job, _broken, target.Entity) is string key) return OfferRepair(target.Entity, key);
             if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);
             var info = _job.Entities[target.Entity];
             // With a burglar in the house too. That's what 911's for.

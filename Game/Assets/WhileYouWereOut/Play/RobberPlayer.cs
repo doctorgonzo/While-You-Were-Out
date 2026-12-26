@@ -549,7 +549,7 @@ namespace WhileYouWereOut.Play
             if (Home && _breakIn.Held >= 0) return exact; // it's being put down exactly there
             if (!exact) return Nearly();
             if (!IsEmptyFrame(hit.collider, exact)) return exact;
-            // Something to take on the other side of a broken window comes before climbing through it.
+            // Something to take on the other side of a broken window comes before climbing through it, or fixing it.
             Transform eyes = Eyes.transform;
             float gone = hit.distance + 0.12f;
             var beyond = Physics.Raycast(eyes.position + eyes.forward * gone, eyes.forward, out var past, UseDistance - gone, Layers.UseMask, QueryTriggerInteraction.Collide)
@@ -558,7 +558,9 @@ namespace WhileYouWereOut.Play
             return beyond && IsThing(beyond) ? beyond : exact;
         }
 
-        bool IsEmptyFrame(Collider seen, Usable usable) => seen.isTrigger && usable.Entity > 0 && _breakIn.Entities[usable.Entity].Kind == EntityKind.Window;
+        /// <summary>Somewhere to look at that's only a gap: a broken window, or at home, whatever's gone and needs fixing.</summary>
+        bool IsEmptyFrame(Collider seen, Usable usable) => seen.isTrigger && usable.Entity > 0 &&
+            _breakIn.Entities[usable.Entity].Kind is EntityKind.Window or EntityKind.Door or EntityKind.Wall or EntityKind.Trapdoor or EntityKind.Hanging;
 
         /// <summary>Something to take or open, within reach.</summary>
         bool IsThing(Usable usable)
@@ -711,6 +713,8 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Door when _breakIn.Doors[info.Index].Kind == EdgeKind.SlamDoor:
                         break;
+                    case EntityKind.Door when _breakIn.StateOf(EntityKind.Door, info.Index) == DoorState.Smashed:
+                        break; // there's nothing left to open
                     case EntityKind.Door when _breakIn.IsLocked(info.Index):
                         // At a shop that's shut, it's only locked. (0.9)
                         ToolPrompt = _breakIn.Living ? "Locked"
