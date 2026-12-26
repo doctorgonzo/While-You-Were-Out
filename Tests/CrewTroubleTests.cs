@@ -319,19 +319,103 @@ public sealed class CrewTroubleTests
         }
     }
 
+    /// <summary>Tries the driver's seat every so often until it's theirs. Returns how long that took, or -1.</summary>
+    static float TriesForWheel(Gang g, int who, float seconds, Action also = null)
+    {
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < seconds;)
+        {
+            if (g.GetIn(who, 0)) return (float)waited.Elapsed.TotalSeconds;
+            DriveAwayTests.ToTheVan(g.Bodies[who]);
+            g.For(2, also);
+        }
+        return -1;
+    }
+
+    /// <summary>They've taken the wheel, so it all goes with them.</summary>
+    static void HasItAll(Gang g, int who)
+    {
+        if (!Leader(g.Crew[who]).StartsWith(g.Crew[who].Name)) g.Wrong($"{g.Crew[who].Name} is at the wheel, and {Leader(g.Crew[who])} leads");
+        if (!g.DriveOff(who))
+        {
+            g.Wrong($"{g.Crew[who].Name} couldn't drive off");
+            return;
+        }
+        g.Crew[who].Says("van", g.Down(-20), g.Yaw);
+        g.Say($"{g.Crew[who].Name} drove off. In the van: ${g.InVanWorth()}, {g.VanOwners()}'s");
+        if (g.InVanWorth() == 0 || g.VanOwners() != g.Crew[who].Name) g.Wrong("what they took isn't in it, or it's not theirs");
+    }
+
+    /// <summary>Nothing in the house is touched until the wait's nearly over, or the police would be there before it is.</summary>
+    static float TakesOver(Gang g, int who, Stopwatch gone, float gives)
+    {
+        g.For(40);
+        DriveAwayTests.WithJewelry(g.Bodies[who]);
+        g.Bodies[who].Send("pockets");
+        return TriesForWheel(g, who, gives - (float)gone.Elapsed.TotalSeconds) < 0 ? -1 : (float)gone.Elapsed.TotalSeconds;
+    }
+
+    /// <summary>How long it is if nobody touches a thing.</summary>
+    static void WaitsItOut(Gang g)
+    {
+        g.GoIn();
+        var gone = Stopwatch.StartNew();
+        g.Quit.Add(0);
+        DriveAwayTests.ToTheVan(g.Bodies[1]);
+        float took = TriesForWheel(g, 1, 300);
+        g.Say($"took the wheel {(took < 0 ? -1 : gone.Elapsed.TotalSeconds):0} s after the leader quit, with nothing touched");
+        if (took is < 0 or > 75) g.Wrong("that isn't about a minute");
+        g.Quit.Clear();
+    }
+
     static void LeaderQuits(Gang g)
     {
         g.GoIn();
-        DriveAwayTests.WithJewelry(g.Bodies[1]);
-        g.Bodies[1].Send("pockets");
+        var gone = Stopwatch.StartNew();
         g.Quit.Add(0);
-        g.For(70);
-        g.Say($"leader's been gone 70 s: {string.Join(", ", Enumerable.Range(0, g.Crew.Length).Select(g.Ended))}, {Leader(g.Crew[1])} leads");
-        if (IsOver(g.Bodies[1])) return;
-        bool got = g.GetIn(1, 0), off = got && g.DriveOff(1);
-        g.Say($"{g.Crew[1].Name} took the wheel: {got}, and drove off: {off}. In the van: ${g.InVanWorth()}, {g.VanOwners()}'s. {Leader(g.Crew[1])} leads");
-        if (!off) g.Wrong("nobody left can drive the van away");
+        float took = TakesOver(g, 1, gone, 100);
+        g.Say($"took the wheel {took:0} s after the leader quit");
+        if (took is < 50 or > 75) g.Wrong("that isn't about a minute");
+        if (took < 0) return;
+        HasItAll(g, 1);
+        // And the old leader's back, with the van gone.
         g.Quit.Clear();
+        g.Crew[0].Says("foot", g.At, g.Yaw);
+        if (!Leader(g.Crew[0]).StartsWith(g.Crew[1].Name)) g.Wrong($"{Leader(g.Crew[0])} leads once the old leader's back");
+    }
+
+    static void QuitsAtTheWheel(Gang g)
+    {
+        g.GoIn();
+        DriveAwayTests.ToTheVan(g.Bodies[0]);
+        if (!g.GetIn(0, 0)) g.Wrong("the leader couldn't get in");
+        var gone = Stopwatch.StartNew();
+        g.Quit.Add(0);
+        float took = TakesOver(g, 1, gone, 100);
+        g.Say($"took the wheel {took:0} s after the leader quit in the driver's seat");
+        if (took is < 50 or > 75) g.Wrong("that isn't about a minute");
+        // Back while somebody else is sitting there, and it hasn't gone anywhere yet.
+        g.Quit.Clear();
+        var said = g.Crew[0].Ask("POST", g.Bodies[0].Path, new { number = g.Bodies[0].Number + 1, text = "getin 0" });
+        g.Say($"the old leader's back, and wants to drive: {said.status} {said.text.Replace("\n", " / ")}");
+        g.Crew[0].Says("foot", g.At, g.Yaw);
+        if (took >= 0) HasItAll(g, 1);
+    }
+
+    /// <summary>Gone for this long at a time, which isn't long enough, and the van's still theirs.</summary>
+    static void DropsOut(Gang g, float gone, int times)
+    {
+        g.GoIn();
+        for (int i = 0; i < times; i++)
+        {
+            g.Quit.Add(0);
+            if (TriesForWheel(g, 1, gone) >= 0) g.Wrong($"{g.Crew[1].Name} took the wheel from a leader who'd dropped out for a moment");
+            g.Quit.Clear();
+            if (TriesForWheel(g, 1, 4) >= 0) g.Wrong($"{g.Crew[1].Name} took the wheel from a leader who was back");
+        }
+        DriveAwayTests.WithJewelry(g.Bodies[0]);
+        g.Bodies[0].Send("pockets");
+        if (!g.GetIn(0, 0)) g.Wrong("the leader can't drive their own van");
+        else HasItAll(g, 0);
     }
 
     static void TwoAtOnce(Gang g)
@@ -362,9 +446,13 @@ public sealed class CrewTroubleTests
     }
 
     [Test, Explicit("Takes minutes")]
-    public void NobodysLostWhateverHappensToACrew()
+    public void NobodysLostWhateverHappensToACrew() => Happens(("leader arrested", 4, LeaderArrested), ("left behind", 3, LeftBehind), ("mates quit", 3, MatesQuit), ("two at once", 4, TwoAtOnce));
+
+    [Test, Explicit("Takes minutes")]
+    public void AnybodyDrivesOnceTheLeadersQuit() => Happens(("waits it out", 3, WaitsItOut), ("leader quits", 3, LeaderQuits), ("quits at the wheel", 3, QuitsAtTheWheel), ("back just before", 3, g => DropsOut(g, 48, 1)), ("drops for a moment", 3, g => DropsOut(g, 8, 5)));
+
+    static void Happens(params (string what, int size, Action<Gang> happens)[] all)
     {
-        (string what, int size, Action<Gang> happens)[] all = [("leader arrested", 4, LeaderArrested), ("left behind", 3, LeftBehind), ("mates quit", 3, MatesQuit), ("leader quits", 3, LeaderQuits), ("two at once", 4, TwoAtOnce)];
         using var server = new TestServer(null, On);
         int joined = 0;
         Player Join(string name)

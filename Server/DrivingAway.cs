@@ -22,6 +22,12 @@ public sealed partial class Robberies
     /// <summary>How long a driver's game can say nothing before the van's taken to have stopped.</summary>
     static readonly TimeSpan DriverQuiet = TimeSpan.FromSeconds(3);
 
+    /// <summary>How long a leader's game can say nothing before anybody in the crew can drive the van away from a job, the same as if they'd been arrested.</summary>
+    static readonly TimeSpan LeaderQuiet = TimeSpan.FromSeconds(60);
+
+    /// <summary>Whether they've quit, on the job or outside it. One word from their game, and the van's theirs again, unless somebody's already taken the wheel.</summary>
+    bool HasQuit(long leads) => _walkers.QuietFor(leads) > LeaderQuiet && !_jobs.Values.Any(j => j.Robber == leads && !j.Ended && DateTime.UtcNow - j.Heard <= LeaderQuiet);
+
     static Robber RobberOf(Job job) => job.Referee.Job.Robbers[job.Referee.Robber];
 
     /// <summary>
@@ -97,7 +103,18 @@ public sealed partial class Robberies
         var inside = job.Referee.Job;
         Job? driver = _jobs.Values.FirstOrDefault(j => j != job && !j.Ended && j.Gate == job.Gate && robber.Crew != 0 && RobberOf(j) is { Seat: 0 } at && at.Crew == robber.Crew);
         if (driver != null && DateTime.UtcNow - driver.Heard > DriverQuiet) inside.StopVan(robber);
-        robber.RidesAlong = job.Crew is { AnybodyDrives: true } ? driver != null : LeaderOf(job.Robber) is { } leads && leads != job.Robber;
+        long leads = LeaderOf(job.Robber) ?? job.Robber;
+        bool quit = leads != job.Robber && HasQuit(leads);
+        if (quit && driver?.Robber == leads)
+        {
+            // They quit in the driver's seat, and that's no good to anybody.
+            driver.Referee.Use();
+            if (inside.TryGetOut()) driver = null;
+            job.Referee.Use();
+        }
+        bool anybody = quit || job.Crew is { AnybodyDrives: true };
+        robber.RidesAlong = anybody ? driver != null : leads != job.Robber;
+        job.MayTakeWheel = anybody && leads != job.Robber;
         job.Referee.FindSeat = seat =>
         {
             int found = !robber.RidesAlong || robber.Seat >= 0 ? 0 : TakeSeat(job.Robber, seat);
@@ -116,7 +133,7 @@ public sealed partial class Robberies
             LeaveSeat(job.Robber);
             job.HasSeat = false;
         }
-        if (robber.DrivesAway && robber.Seat == 0 && LeaderOf(job.Robber) is { } leads && leads != job.Robber && job.Crew is { AnybodyDrives: true }) TakeWheel(job.Robber);
+        if (robber.DrivesAway && robber.Seat == 0 && job.MayTakeWheel) TakeWheel(job.Robber);
         SeeWhoseVan(job);
     }
 
